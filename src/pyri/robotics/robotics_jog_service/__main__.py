@@ -67,9 +67,9 @@ class RoboticsJog_impl(object):
         print("stop_joints is called")
         robot = self.robot
         if robot is not None:
-            if self.is_enabled_velocity_mode == False:
-                # Put the robot to POSITION mode
-                robot.command_mode = self.halt_mode
+            # Jogging sends joint velocities with a timeout (robot.jog_joint) in jog mode: stop with a zero velocity,
+            # staying in jog mode so jogging can continue
+            robot.jog_joint(np.zeros((self.num_joints,)), 0.2, False)
         else:
             # Give an error message to show that the robot is not connected
             print("Robot is not connected to RoboticsJog service yet!")
