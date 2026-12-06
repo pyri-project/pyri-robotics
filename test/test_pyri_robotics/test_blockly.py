@@ -269,7 +269,7 @@ def test_blockly_compiler_robotics():
         "def my_procedure():\n" \
         "\n" \
         "  robot_movej(var1, float(100), True)\n" \
-        "  robot_movel(var1, \"WORLD\", float(100), True)\n" \
+        "  robot_movel(var1, float(100), \"WORLD\", True)\n" \
         "  var1 = robot_get_end_pose(\"WORLD\")\n" \
         "  var1 = robot_get_joint_position()\n" \
         "  robot_tool_gripper(\"0\")\n" \
