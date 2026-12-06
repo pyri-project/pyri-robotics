@@ -50,6 +50,9 @@ pyri-robotics-sandbox-functions = "pyri.robotics.sandbox_functions:get_sandbox_f
 [project.entry-points."pyri.plugins.blockly"]
 pyri-robotics-plugin-blockly = "pyri.robotics.blockly:get_blockly_factory"
 
+[project.entry-points."pyri.webui_resources"]
+pyri-robotics = "pyri.robotics"
+
 [build-system]
 build-backend = 'setuptools.build_meta'
 requires = [
@@ -58,5 +61,6 @@ requires = [
 ]
 
 [tool.setuptools.package-data]
+'pyri.robotics' = ['webui_resources.json']
 'pyri.robotics.robotics_jog_service' = ['*.robdef','*.yml']
 'pyri.robotics.robotics_motion_service' = ['*.robdef','*.yml']
