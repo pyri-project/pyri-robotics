@@ -9,6 +9,7 @@ from pyri.webui_browser.util import to_js2
 from pyri.webui_browser.pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, \
     vue_method, vue_prop, vue_computed, vue_watch
 import asyncio
+from pyodide.ffi import jsnull
 
 import numpy as np
 
@@ -37,6 +38,23 @@ def hat(k):
     khat[2,0]=-k[1]
     khat[2,1]=k[0]    
     return khat
+
+def _find_elements(id_prefix, count):
+    """The elements with ids id_prefix0 to id_prefix<count-1>, or [] if they are not all there yet (Vue has not
+    rendered them). getElementById returns jsnull, not None, when there is no element."""
+    els = []
+    for i in range(count):
+        el = js.document.getElementById(f"{id_prefix}{i}")
+        if el is None or el is jsnull:
+            return []
+        els.append(el)
+    return els
+
+
+def _elements_current(els, count):
+    """Whether els are count elements still in the page (Vue replaces them when it renders the panel again)"""
+    return len(els) == count and all(el.isConnected for el in els)
+
 
 @VueComponent
 class PyriJogComponent(PyriVue):
@@ -230,7 +248,7 @@ class PyriJogComponent(PyriVue):
 
     def jog_joints(self,q_i, sign):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:380
-        self.core.loop.create_task(self.async_jog_joints(q_i, sign))
+        self.core.create_task(self.async_jog_joints(q_i, sign))
 
     async def async_jog_joints(self, q_i, sign):
         try:
@@ -333,7 +351,7 @@ class PyriJogComponent(PyriVue):
 
     def jog_cartesian(self,P_axis, R_axis):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:508
-        self.core.loop.create_task(self.async_jog_cartesian(P_axis, R_axis))
+        self.core.create_task(self.async_jog_cartesian(P_axis, R_axis))
 
     async def async_jog_cartesian(self, P_axis, R_axis):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:520
@@ -366,7 +384,7 @@ class PyriJogComponent(PyriVue):
                 for e in e_state:
                     if e.type == "com.robotraconteur.robotics.robot.RobotState":
                         
-                        current_rpy = np.array2string(np.rad2deg(R2rpy(q2R(np.array([e.state_data.kin_chain_tcp[0][0][x] for x in range(4)],dtype=np.float64)))),formatter={'float_kind':lambda x: "%.2f" % x})
+                        current_rpy = np.array2string(np.rad2deg(R2rpy(q2R(np.array([e.state_data.data.kin_chain_tcp[0][0][x] for x in range(4)],dtype=np.float64)))),formatter={'float_kind':lambda x: "%.2f" % x})
         except AttributeError:
             #traceback.print_exc()
             pass
@@ -388,7 +406,7 @@ class PyriJogComponent(PyriVue):
             if e_state is not None:
                 for e in e_state:
                     if e.type == "com.robotraconteur.robotics.robot.RobotState":
-                        current_position = np.array2string(np.array([e.state_data.kin_chain_tcp[0][1][x] for x in range(3)],dtype=np.float64), formatter={'float_kind':lambda x: "%.2f" % x})
+                        current_position = np.array2string(np.array([e.state_data.data.kin_chain_tcp[0][1][x] for x in range(3)],dtype=np.float64), formatter={'float_kind':lambda x: "%.2f" % x})
         except AttributeError:
             #traceback.print_exc()
             pass
@@ -678,26 +696,15 @@ class PyriJogComponent(PyriVue):
                         last_joint_state = joint_state
                         joint_pos_els = []
                     
-                    if len(joint_pos_els) != len(joint_pos):
-                        for i in range(len(joint_pos)):
-                            jpos_el = js.document.getElementById(f"joint_pos_{i}")
-                            if jpos_el is None:
-                                joint_pos_els = []
-                                break
-                            joint_pos_els.append(jpos_el)
+                    if not _elements_current(joint_pos_els, len(joint_pos)):
+                        joint_pos_els = _find_elements("joint_pos_", len(joint_pos))
 
                     if self.joint_jog_standby_visible:
+                        if not _elements_current(joint_pos_els2, len(joint_pos)):
+                            joint_pos_els2 = _find_elements("standby_joint_pos_", len(joint_pos))
+                    else:
+                        joint_pos_els2 = []
 
-                        if len(joint_pos_els2) != len(joint_pos):
-                            for i in range(len(joint_pos)):
-                                jpos_el2 = js.document.getElementById(f"standby_joint_pos_{i}")
-                                if jpos_el2 is None:
-                                    joint_pos_els2 = []
-                                    break                            
-                                joint_pos_els2.append(jpos_el2)
-                        else:
-                            joint_pos_els2 = []
-                    
                     if joint_pos_els is not None:
                         for i in range(len(joint_pos_els)):
                             joint_pos_els[i].textContent = joint_pos[i]
