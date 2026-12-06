@@ -1,3 +1,4 @@
+from pyri.webui_browser import dialogs
 from typing import List, Dict, Callable, Any
 import importlib.resources
 import js
@@ -415,7 +416,7 @@ class PyriJogComponent(PyriVue):
             joint_info = self.core.device_infos[current_robot]["extended_info"]["com.robotraconteur.robotics.robot.RobotInfo"].data.joint_info
         except:
             traceback.print_exc()
-            js.alert("Robot not selected!")
+            dialogs.alert("Robot not selected!")
             return None
 
         n_joints = len(joint_info)
@@ -428,7 +429,7 @@ class PyriJogComponent(PyriVue):
             target_angles = np.deg2rad(np.array(target_angles))
         except:
             traceback.print_exc()
-            js.alert("Invalid joint angle entries")
+            dialogs.alert("Invalid joint angle entries")
             return
         return target_angles
 
@@ -440,7 +441,7 @@ class PyriJogComponent(PyriVue):
             # self.joint_standby = to_js2(list(target_angles))
         except:
             traceback.print_exc()
-            js.alert("Invalid joint angle entries")
+            dialogs.alert("Invalid joint angle entries")
             return
         return target_angles
 
@@ -478,7 +479,7 @@ class PyriJogComponent(PyriVue):
             
         except:
             traceback.print_exc()
-            js.alert(f"Refresh joint pose failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Refresh joint pose failed:\n\n{traceback.format_exc()}")
 
 
     @vue_method
@@ -491,7 +492,7 @@ class PyriJogComponent(PyriVue):
                 if e.type == "com.robotraconteur.robotics.robot.RobotState":
                     joint_angles = np.rad2deg([j for j in e.state_data.data.joint_position])
         if joint_angles is None:
-            js.alert("Could not determine robot pose")
+            dialogs.alert("Could not determine robot pose")
             return
         self.set_standby_joint_angles(joint_angles)
         
@@ -503,18 +504,18 @@ class PyriJogComponent(PyriVue):
             self.load_joint_pose_options = to_js2(joint_pose_names)
         except:
             traceback.print_exc()
-            js.alert(f"Refresh joint pose list failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Refresh joint pose list failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def save_standby(self, evt):
-        name = js.prompt("Joint Pose Name")
+        name = await dialogs.prompt("Joint Pose Name")
         joint_angles = None
         try:
             joint_angles = self.current_edit_standby()
         except:
             traceback.print_exc()
         if joint_angles is None or len(joint_angles) == 0:
-            js.alert("Joint position standby not set!")
+            dialogs.alert("Joint position standby not set!")
             return
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
@@ -527,7 +528,7 @@ class PyriJogComponent(PyriVue):
                     [], "Saved joint pose", False, None)
         except:
             traceback.print_exc()
-            js.alert(f"Save joint pose failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Save joint pose failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def delete_joint_pose(self, evt):
@@ -538,7 +539,7 @@ class PyriJogComponent(PyriVue):
             
         except:
             traceback.print_exc()
-            js.alert(f"Delete joint pose failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Delete joint pose failed:\n\n{traceback.format_exc()}")
 
     @vue_watch(vue_watch_property = "current_tool_options")
     def watch_current_tool_options(self, new_value, *args):
