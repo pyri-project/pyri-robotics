@@ -1,5 +1,5 @@
 from typing import List, Dict, Callable, Any
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 from RobotRaconteur.Client import *
@@ -40,7 +40,7 @@ def hat(k):
 @VueComponent
 class PyriJogComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"jog_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("jog_component.html").read_text(encoding="utf-8")
 
     current_robot = vue_data(None)
     current_tool = vue_data(None)
