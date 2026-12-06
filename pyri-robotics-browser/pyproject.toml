@@ -22,7 +22,7 @@ dependencies = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-robotics-browser"
+repository="https://github.com/pyri-project/pyri-robotics/tree/master/pyri-robotics-browser"
 
 [project.entry-points."pyri.plugins.webui_browser_panel"]
 pyri-robotics-browser   = "pyri.robotics_browser.panels.robotics_panels:get_webui_browser_panel_factory"

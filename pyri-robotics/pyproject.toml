@@ -32,7 +32,7 @@ test = [
 
 [project.urls]
 homepage="http://pyri.tech"
-repository="https://github.com/pyri-project/pyri-robotics"
+repository="https://github.com/pyri-project/pyri-robotics/tree/master/pyri-robotics"
 
 [project.scripts]
 pyri-robotics-jog-service = "pyri.robotics.robotics_jog_service.__main__:main"
