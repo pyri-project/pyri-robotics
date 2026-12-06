@@ -1,5 +1,6 @@
+from pyri.webui_browser import dialogs
 from typing import List, Dict, Callable, Any
-import importlib_resources
+import importlib.resources
 import js
 import traceback
 from RobotRaconteur.Client import *
@@ -8,6 +9,7 @@ from pyri.webui_browser.util import to_js2
 from pyri.webui_browser.pyri_vue import PyriVue, VueComponent, vue_register_component, vue_data, \
     vue_method, vue_prop, vue_computed, vue_watch
 import asyncio
+from pyodide.ffi import jsnull
 
 import numpy as np
 
@@ -37,10 +39,27 @@ def hat(k):
     khat[2,1]=k[0]    
     return khat
 
+def _find_elements(id_prefix, count):
+    """The elements with ids id_prefix0 to id_prefix<count-1>, or [] if they are not all there yet (Vue has not
+    rendered them). getElementById returns jsnull, not None, when there is no element."""
+    els = []
+    for i in range(count):
+        el = js.document.getElementById(f"{id_prefix}{i}")
+        if el is None or el is jsnull:
+            return []
+        els.append(el)
+    return els
+
+
+def _elements_current(els, count):
+    """Whether els are count elements still in the page (Vue replaces them when it renders the panel again)"""
+    return len(els) == count and all(el.isConnected for el in els)
+
+
 @VueComponent
 class PyriJogComponent(PyriVue):
 
-    vue_template = importlib_resources.read_text(__package__,"jog_component.html")
+    vue_template = importlib.resources.files(__package__).joinpath("jog_component.html").read_text(encoding="utf-8")
 
     current_robot = vue_data(None)
     current_tool = vue_data(None)
@@ -229,7 +248,7 @@ class PyriJogComponent(PyriVue):
 
     def jog_joints(self,q_i, sign):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:380
-        self.core.loop.create_task(self.async_jog_joints(q_i, sign))
+        self.core.create_task(self.async_jog_joints(q_i, sign))
 
     async def async_jog_joints(self, q_i, sign):
         try:
@@ -332,7 +351,7 @@ class PyriJogComponent(PyriVue):
 
     def jog_cartesian(self,P_axis, R_axis):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:508
-        self.core.loop.create_task(self.async_jog_cartesian(P_axis, R_axis))
+        self.core.create_task(self.async_jog_cartesian(P_axis, R_axis))
 
     async def async_jog_cartesian(self, P_axis, R_axis):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:520
@@ -365,7 +384,7 @@ class PyriJogComponent(PyriVue):
                 for e in e_state:
                     if e.type == "com.robotraconteur.robotics.robot.RobotState":
                         
-                        current_rpy = np.array2string(np.rad2deg(R2rpy(q2R(np.array([e.state_data.kin_chain_tcp[0][0][x] for x in range(4)],dtype=np.float64)))),formatter={'float_kind':lambda x: "%.2f" % x})
+                        current_rpy = np.array2string(np.rad2deg(R2rpy(q2R(np.array([e.state_data.data.kin_chain_tcp[0][0][x] for x in range(4)],dtype=np.float64)))),formatter={'float_kind':lambda x: "%.2f" % x})
         except AttributeError:
             #traceback.print_exc()
             pass
@@ -387,7 +406,7 @@ class PyriJogComponent(PyriVue):
             if e_state is not None:
                 for e in e_state:
                     if e.type == "com.robotraconteur.robotics.robot.RobotState":
-                        current_position = np.array2string(np.array([e.state_data.kin_chain_tcp[0][1][x] for x in range(3)],dtype=np.float64), formatter={'float_kind':lambda x: "%.2f" % x})
+                        current_position = np.array2string(np.array([e.state_data.data.kin_chain_tcp[0][1][x] for x in range(3)],dtype=np.float64), formatter={'float_kind':lambda x: "%.2f" % x})
         except AttributeError:
             #traceback.print_exc()
             pass
@@ -415,7 +434,7 @@ class PyriJogComponent(PyriVue):
             joint_info = self.core.device_infos[current_robot]["extended_info"]["com.robotraconteur.robotics.robot.RobotInfo"].data.joint_info
         except:
             traceback.print_exc()
-            js.alert("Robot not selected!")
+            dialogs.alert("Robot not selected!")
             return None
 
         n_joints = len(joint_info)
@@ -428,7 +447,7 @@ class PyriJogComponent(PyriVue):
             target_angles = np.deg2rad(np.array(target_angles))
         except:
             traceback.print_exc()
-            js.alert("Invalid joint angle entries")
+            dialogs.alert("Invalid joint angle entries")
             return
         return target_angles
 
@@ -440,7 +459,7 @@ class PyriJogComponent(PyriVue):
             # self.joint_standby = to_js2(list(target_angles))
         except:
             traceback.print_exc()
-            js.alert("Invalid joint angle entries")
+            dialogs.alert("Invalid joint angle entries")
             return
         return target_angles
 
@@ -478,7 +497,7 @@ class PyriJogComponent(PyriVue):
             
         except:
             traceback.print_exc()
-            js.alert(f"Refresh joint pose failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Refresh joint pose failed:\n\n{traceback.format_exc()}")
 
 
     @vue_method
@@ -491,7 +510,7 @@ class PyriJogComponent(PyriVue):
                 if e.type == "com.robotraconteur.robotics.robot.RobotState":
                     joint_angles = np.rad2deg([j for j in e.state_data.data.joint_position])
         if joint_angles is None:
-            js.alert("Could not determine robot pose")
+            dialogs.alert("Could not determine robot pose")
             return
         self.set_standby_joint_angles(joint_angles)
         
@@ -503,18 +522,18 @@ class PyriJogComponent(PyriVue):
             self.load_joint_pose_options = to_js2(joint_pose_names)
         except:
             traceback.print_exc()
-            js.alert(f"Refresh joint pose list failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Refresh joint pose list failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def save_standby(self, evt):
-        name = js.prompt("Joint Pose Name")
+        name = await dialogs.prompt("Joint Pose Name")
         joint_angles = None
         try:
             joint_angles = self.current_edit_standby()
         except:
             traceback.print_exc()
         if joint_angles is None or len(joint_angles) == 0:
-            js.alert("Joint position standby not set!")
+            dialogs.alert("Joint position standby not set!")
             return
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
@@ -527,7 +546,7 @@ class PyriJogComponent(PyriVue):
                     [], "Saved joint pose", False, None)
         except:
             traceback.print_exc()
-            js.alert(f"Save joint pose failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Save joint pose failed:\n\n{traceback.format_exc()}")
 
     @vue_method
     async def delete_joint_pose(self, evt):
@@ -538,7 +557,7 @@ class PyriJogComponent(PyriVue):
             
         except:
             traceback.print_exc()
-            js.alert(f"Delete joint pose failed:\n\n{traceback.format_exc()}")
+            dialogs.alert(f"Delete joint pose failed:\n\n{traceback.format_exc()}")
 
     @vue_watch(vue_watch_property = "current_tool_options")
     def watch_current_tool_options(self, new_value, *args):
@@ -677,26 +696,15 @@ class PyriJogComponent(PyriVue):
                         last_joint_state = joint_state
                         joint_pos_els = []
                     
-                    if len(joint_pos_els) != len(joint_pos):
-                        for i in range(len(joint_pos)):
-                            jpos_el = js.document.getElementById(f"joint_pos_{i}")
-                            if jpos_el is None:
-                                joint_pos_els = []
-                                break
-                            joint_pos_els.append(jpos_el)
+                    if not _elements_current(joint_pos_els, len(joint_pos)):
+                        joint_pos_els = _find_elements("joint_pos_", len(joint_pos))
 
                     if self.joint_jog_standby_visible:
+                        if not _elements_current(joint_pos_els2, len(joint_pos)):
+                            joint_pos_els2 = _find_elements("standby_joint_pos_", len(joint_pos))
+                    else:
+                        joint_pos_els2 = []
 
-                        if len(joint_pos_els2) != len(joint_pos):
-                            for i in range(len(joint_pos)):
-                                jpos_el2 = js.document.getElementById(f"standby_joint_pos_{i}")
-                                if jpos_el2 is None:
-                                    joint_pos_els2 = []
-                                    break                            
-                                joint_pos_els2.append(jpos_el2)
-                        else:
-                            joint_pos_els2 = []
-                    
                     if joint_pos_els is not None:
                         for i in range(len(joint_pos_els)):
                             joint_pos_els[i].textContent = joint_pos[i]

@@ -1,4 +1,6 @@
-<div id="jog_panel_component" @mousedown="mousedown" @mouseup="mouseup" @mouseleave="mouseleave" class="overflow-auto h-100">
+<!-- Pointer events, so the jog buttons work with a mouse, a touchscreen or a pen. A jog runs while a button is held:
+     until pointerup, or pointercancel (the browser took over the touch) -->
+<div id="jog_panel_component" @pointerdown="mousedown" @pointerup="mouseup" @pointercancel="mouseup" @pointerleave="mouseleave" class="overflow-auto h-100">
 <div>
     <b-card border-variant="dark" style="display:inline-block; padding: 0.25rem" no-body>Robot: <b-form-select v-model="current_robot" :options="current_robot_options" style="width: 250px" @change="current_robot_changed"></b-form-select>
     Status: <span :class="('device_status_text_' + current_robot_status)"></span></b-card>
@@ -29,9 +31,9 @@
               <div class="w-100"></div>
               <template v-for="(j, index) in joint_state">
                 <b-col :key="j.joint_number">{{ j.lower }}</b-col>
-                <b-col><b-button @mousedown="jog_decrement_mousedown(index)">J{{ index+1 }}-</b-button></b-col>
+                <b-col><b-button class="pyri-jog-button" @contextmenu.prevent @pointerdown="jog_decrement_mousedown(index)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;">J{{ index+1 }}-</b-button></b-col>
                 <b-col><span :id="'joint_pos_' + index"></span></b-col>
-                <b-col><b-button @mousedown="jog_increment_mousedown(index)">J{{ index+1 }}+</b-button></b-col>
+                <b-col><b-button class="pyri-jog-button" @contextmenu.prevent @pointerdown="jog_increment_mousedown(index)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;">J{{ index+1 }}+</b-button></b-col>
                 <b-col>{{ j.upper }}</b-col>
                 <b-col>{{ joint_standby_disp(index) }}</b-col>
                 <div class="w-100"></div>
@@ -67,31 +69,31 @@
             <TH align="center" COLSPAN="2"> <H4>Position</H4> </TH>
         </Tr>
         <tr>
-            <td> <b-button id="X_neg_btn" type="button" @mousedown="jog_cart_decrement_mousedown(0)" style="width: 100%">X-</b-button> </td>
-            <td> <b-button id="X_pos_btn" type="button" @mousedown="jog_cart_increment_mousedown(0)" style="width: 100%">X+</b-button> </td>
+            <td> <b-button class="pyri-jog-button" @contextmenu.prevent id="X_neg_btn" type="button" @pointerdown="jog_cart_decrement_mousedown(0)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">X-</b-button> </td>
+            <td> <b-button class="pyri-jog-button" @contextmenu.prevent id="X_pos_btn" type="button" @pointerdown="jog_cart_increment_mousedown(0)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">X+</b-button> </td>
         </tr>
         <tr>
-            <td > <b-button id="Y_neg_btn" type="button" @mousedown="jog_cart_decrement_mousedown(1)" style="width: 100%">Y-</b-button> </td>
-            <td > <b-button id="Y_pos_btn" type="button" @mousedown="jog_cart_increment_mousedown(1)" style="width: 100%">Y+</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="Y_neg_btn" type="button" @pointerdown="jog_cart_decrement_mousedown(1)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">Y-</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="Y_pos_btn" type="button" @pointerdown="jog_cart_increment_mousedown(1)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">Y+</b-button> </td>
         </tr>         
         <tr>
-            <td > <b-button id="Z_neg_btn" type="button" @mousedown="jog_cart_decrement_mousedown(2)" style="width: 100%">Z-</b-button> </td>
-            <td > <b-button id="Z_pos_btn" type="button" @mousedown="jog_cart_increment_mousedown(2)" style="width: 100%">Z+</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="Z_neg_btn" type="button" @pointerdown="jog_cart_decrement_mousedown(2)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">Z-</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="Z_pos_btn" type="button" @pointerdown="jog_cart_increment_mousedown(2)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">Z+</b-button> </td>
         </tr>
         <Tr>
             <TH align="center" COLSPAN="2"> <H4><br>Orientation</H4> </TH>
         </Tr>      
         <tr>
-            <td > <b-button id="theta_X_neg_btn" type="button" @mousedown="jog_cart_decrement_mousedown(3)" style="width: 100%">&theta;<sub>X</sub>-</b-button> </td>
-            <td > <b-button id="theta_X_pos_btn" type="button" @mousedown="jog_cart_increment_mousedown(3)" style="width: 100%">&theta;<sub>X</sub>+</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="theta_X_neg_btn" type="button" @pointerdown="jog_cart_decrement_mousedown(3)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">&theta;<sub>X</sub>-</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="theta_X_pos_btn" type="button" @pointerdown="jog_cart_increment_mousedown(3)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">&theta;<sub>X</sub>+</b-button> </td>
         </tr>  
         <tr>
-            <td > <b-button id="theta_Y_neg_btn" type="button" @mousedown="jog_cart_decrement_mousedown(4)" style="width: 100%">&theta;<sub>Y</sub>-</b-button> </td>
-            <td > <b-button id="theta_Y_pos_btn" type="button" @mousedown="jog_cart_increment_mousedown(4)" style="width: 100%">&theta;<sub>Y</sub>+</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="theta_Y_neg_btn" type="button" @pointerdown="jog_cart_decrement_mousedown(4)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">&theta;<sub>Y</sub>-</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="theta_Y_pos_btn" type="button" @pointerdown="jog_cart_increment_mousedown(4)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">&theta;<sub>Y</sub>+</b-button> </td>
         </tr>
         <tr>
-            <td >  <b-button id="theta_Z_neg_btn" type="button" @mousedown="jog_cart_decrement_mousedown(5)" style="width: 100%">&theta;<sub>Z</sub>-</b-button> </td>
-            <td > <b-button id="theta_Z_pos_btn" type="button" @mousedown="jog_cart_increment_mousedown(5)" style="width: 100%">&theta;<sub>Z</sub>+</b-button> </td>
+            <td >  <b-button class="pyri-jog-button" @contextmenu.prevent id="theta_Z_neg_btn" type="button" @pointerdown="jog_cart_decrement_mousedown(5)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">&theta;<sub>Z</sub>-</b-button> </td>
+            <td > <b-button class="pyri-jog-button" @contextmenu.prevent id="theta_Z_pos_btn" type="button" @pointerdown="jog_cart_increment_mousedown(5)" style="touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: 100%">&theta;<sub>Z</sub>+</b-button> </td>
         </tr>
         <tr>
             <td COLSPAN="2">
