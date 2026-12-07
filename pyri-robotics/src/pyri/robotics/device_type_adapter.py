@@ -11,7 +11,7 @@ class Robot_TypeAdapter(PyriDeviceTypeAdapter):
     """Adapter for com.robotraconteur.robotics.robot.Robot"""
 
     def __init__(self, client_subscription, node):
-        self._sub: "RobotRaconteur.ServiceSubscription" = client_subscription
+        self._sub: "RR.ServiceSubscription" = client_subscription
         self._state_sub = self._sub.SubscribeWire("robot_state")
         self._state_sub.InValueLifespan = 0.5
         self._node = node

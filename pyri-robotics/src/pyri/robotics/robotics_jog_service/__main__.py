@@ -81,7 +81,7 @@ class RoboticsJog_impl(object):
         robot = self.robot
         if robot is not None:
             try:
-                cur_q = self.get_current_joint_positions()
+                self.get_current_joint_positions()
 
                 if self.num_joints < q_i:
                     print("Currently Controlled Robot only have " + str(self.num_joints) + " joints..")
@@ -382,7 +382,6 @@ class RoboticsJog_impl(object):
         # Update the end effector pose info
         pose = rox.fwdkin(self.robot_rox, q_cur.flatten())
         R_cur = pose.R
-        p_cur = pose.p
 
         # calculate current Jacobian
         J0T = rox.robotjacobian(self.robot_rox, q_cur.flatten())

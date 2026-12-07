@@ -75,9 +75,9 @@ def update_ik_info3(robot_rox, T_desired, q_current):  # inverse kinematics that
 
         # DEBUG --------------
         hist_b.append(b)
-        if itr > 0:
-            error_cur = np.linalg.norm(hist_b[itr - 1]) - np.linalg.norm(hist_b[itr])
-            # print("Error= " + str(error_cur))
+        # if itr > 0:
+        #     error_cur = np.linalg.norm(hist_b[itr - 1]) - np.linalg.norm(hist_b[itr])
+        #     print("Error= " + str(error_cur))
         # DEBUG --------------
 
         res = lsq_linear(J0T, b)
