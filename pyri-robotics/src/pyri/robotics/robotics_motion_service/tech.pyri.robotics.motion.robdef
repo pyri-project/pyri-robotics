@@ -39,7 +39,7 @@ struct RobotMotionPlanarOpStatus
 end
 
 struct RobotMoveOpStatus
-    field ActionStatusCode action_status    
+    field ActionStatusCode action_status
     field JointTrajectory planned_motion
     field uint32 current_waypoint
     field double trajectory_time

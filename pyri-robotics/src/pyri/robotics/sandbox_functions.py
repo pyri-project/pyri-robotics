@@ -6,6 +6,7 @@ import numpy as np
 import time
 import general_robotics_toolbox as rox
 
+
 def robot_set_active_robot(robot_name):
     """
     Set the active robot. All robot functions will act on this robot.
@@ -19,12 +20,14 @@ def robot_set_active_robot(robot_name):
 
     PyriSandboxContext.context_vars["active_robot"] = robot_name
 
+
 def _get_active_robot_name():
     # TODO: verify robot exists
     if "active_robot" in PyriSandboxContext.context_vars:
         return PyriSandboxContext.context_vars["active_robot"]
     else:
         return "robot"
+
 
 def robot_set_origin_calibration(calibration_name):
     """
@@ -45,6 +48,7 @@ def robot_set_origin_calibration(calibration_name):
         PyriSandboxContext.context_vars["robot_origin_calibration"] = dict()
     PyriSandboxContext.context_vars["robot_origin_calibration"][_get_active_robot_name()] = calibration_name
 
+
 def _get_robot_origin_calibration():
     robot_name = _get_active_robot_name()
 
@@ -53,6 +57,7 @@ def _get_robot_origin_calibration():
     if robot_name not in PyriSandboxContext.context_vars["robot_origin_calibration"]:
         return f"{robot_name}_origin_calibration"
     return PyriSandboxContext.context_vars["robot_origin_calibration"][robot_name]
+
 
 def robot_set_active_tool(tool_name):
     """
@@ -66,12 +71,14 @@ def robot_set_active_tool(tool_name):
     """
     PyriSandboxContext.context_vars["active_tool"] = tool_name
 
+
 def _get_active_tool_name():
     # TODO: verify robot exists
     if "active_tool" in PyriSandboxContext.context_vars:
         return PyriSandboxContext.context_vars["active_tool"]
     else:
         return "tool"
+
 
 def robot_movej(joint_pos_degree, speed_perc, wait):
     """
@@ -95,11 +102,12 @@ def robot_movej(joint_pos_degree, speed_perc, wait):
     motion_service = device_manager.get_device_client("robotics_motion", 1)
     move_gen = motion_service.movej(robot_name, joint_pos_degree, float(speed_perc))
 
-    PyriSandboxContext.action_runner.run_action(robot_name,move_gen,wait)
+    PyriSandboxContext.action_runner.run_action(robot_name, move_gen, wait)
+
 
 def robot_movel(target_pose, speed_perc, frame, wait):
     """
-    Move a robot in a strait line in cartesian space with the specified 
+    Move a robot in a strait line in cartesian space with the specified
     speed percentage. A
     trapezoidal trajectory will be used for the move. If wait is `True`,
     the function will block until the robot has stopped. If it is
@@ -115,7 +123,7 @@ def robot_movel(target_pose, speed_perc, frame, wait):
     * wait (bool): True to block until completion, False to return immediately
     """
 
-    while hasattr(target_pose,"pose"):
+    while hasattr(target_pose, "pose"):
         target_pose = target_pose.pose
 
     robot_name = _get_active_robot_name()
@@ -124,10 +132,11 @@ def robot_movel(target_pose, speed_perc, frame, wait):
     device_manager = PyriSandboxContext.device_manager
     motion_service = device_manager.get_device_client("robotics_motion", 1)
     move_gen = motion_service.movel(robot_name, target_pose, frame, robot_origin_calib, float(speed_perc))
-    
+
     # TODO: Tool frame
 
-    PyriSandboxContext.action_runner.run_action(robot_name,move_gen,wait)
+    PyriSandboxContext.action_runner.run_action(robot_name, move_gen, wait)
+
 
 def robot_move_joint_trajectory(joint_trajectory, speed_perc, wait):
     """
@@ -147,8 +156,9 @@ def robot_move_joint_trajectory(joint_trajectory, speed_perc, wait):
     device_manager = PyriSandboxContext.device_manager
     motion_service = device_manager.get_device_client("robotics_motion", 1)
     move_gen = motion_service.move_joint_trajectory(robot_name, joint_trajectory, float(speed_perc))
-    
-    PyriSandboxContext.action_runner.run_action(robot_name,move_gen,wait)
+
+    PyriSandboxContext.action_runner.run_action(robot_name, move_gen, wait)
+
 
 def robot_get_joint_position():
     """
@@ -159,11 +169,12 @@ def robot_get_joint_position():
     robot_name = _get_active_robot_name()
 
     device_manager = PyriSandboxContext.device_manager
-    robot = device_manager.get_device_client(robot_name,1)
+    robot = device_manager.get_device_client(robot_name, 1)
     robot_state, _ = robot.robot_state.PeekInValue()
 
     # TODO: don't convert to deg for prismatic joints
     return np.rad2deg(robot_state.joint_position).tolist()
+
 
 def robot_get_end_pose(frame):
     """
@@ -181,22 +192,22 @@ def robot_get_end_pose(frame):
     robot_name = _get_active_robot_name()
 
     device_manager = PyriSandboxContext.device_manager
-    robot = device_manager.get_device_client(robot_name,1)
+    robot = device_manager.get_device_client(robot_name, 1)
     robot_state, _ = robot.robot_state.PeekInValue()
 
-    robot_util = RobotUtil(client_obj = robot)
-    geom_util = GeometryUtil(client_obj = robot)
+    robot_util = RobotUtil(client_obj=robot)
+    geom_util = GeometryUtil(client_obj=robot)
 
     # TODO: cache robot_info
-    rox_robot = robot_util.robot_info_to_rox_robot(robot.robot_info,0)
-    T1 = rox.fwdkin(rox_robot,robot_state.joint_position)
+    rox_robot = robot_util.robot_info_to_rox_robot(robot.robot_info, 0)
+    T1 = rox.fwdkin(rox_robot, robot_state.joint_position)
 
-    if frame =="ROBOT":
+    if frame == "ROBOT":
         return geom_util.rox_transform_to_pose(T1)
     elif frame == "WORLD":
         var_storage = device_manager.get_device_client("variable_storage")
         # TODO: don't hard code robot origin
-        robot_origin_pose = var_storage.getf_variable_value("globals",_get_robot_origin_calibration()).data
+        robot_origin_pose = var_storage.getf_variable_value("globals", _get_robot_origin_calibration()).data
         T_rob = geom_util.named_pose_to_rox_transform(robot_origin_pose.pose)
         T2 = T_rob * T1
         return geom_util.rox_transform_to_pose(T2)
@@ -223,11 +234,12 @@ def robot_tool_gripper(state):
     else:
         tool.close()
 
+
 def robot_planar_grab(object_pose, grab_reference_pose, z_offset_before, z_offset_grab, speed_perc, wait):
     """
     Execute a planar grab operation. The planar grab operation is useful to grab an object
     off a flat surface, such as a table. It is assumed that the world origin is configured
-    to be on the surface of the table, and that the XY plane is flat on the surface. A 
+    to be on the surface of the table, and that the XY plane is flat on the surface. A
     "reference pose" of joint angles is trained for the grab. This function will translate
     the this reference pose to the specified X, Y, and Yaw position of the object as specified
     in `object_pose` (all other components are ignored).
@@ -261,7 +273,7 @@ def robot_planar_grab(object_pose, grab_reference_pose, z_offset_before, z_offse
         object_pose = object_pose.pose
         if hasattr(object_pose, "pose"):
             object_pose = object_pose.pose
-    
+
     # TODO: Handle transform type as well?
 
     is_pose2d = False
@@ -271,18 +283,35 @@ def robot_planar_grab(object_pose, grab_reference_pose, z_offset_before, z_offse
     device_manager = PyriSandboxContext.device_manager
     motion_service = device_manager.get_device_client("robotics_motion", 1)
     if is_pose2d:
-        gen = motion_service.grab_object_planar(robot_name, tool_name, calib_name, grab_reference_pose, object_pose,
-             z_offset_before, z_offset_grab, speed_perc)
+        gen = motion_service.grab_object_planar(
+            robot_name,
+            tool_name,
+            calib_name,
+            grab_reference_pose,
+            object_pose,
+            z_offset_before,
+            z_offset_grab,
+            speed_perc,
+        )
     else:
-        gen = motion_service.grab_object_planar2(robot_name, tool_name, calib_name, grab_reference_pose, object_pose,
-             z_offset_before, z_offset_grab, speed_perc)
-    PyriSandboxContext.action_runner.run_action(robot_name,gen,wait)
+        gen = motion_service.grab_object_planar2(
+            robot_name,
+            tool_name,
+            calib_name,
+            grab_reference_pose,
+            object_pose,
+            z_offset_before,
+            z_offset_grab,
+            speed_perc,
+        )
+    PyriSandboxContext.action_runner.run_action(robot_name, gen, wait)
+
 
 def robot_planar_place(target_pose, place_reference_pose, z_offset_before, z_offset_place, speed_perc, wait):
     """
     Execute a planar place operation. The planar place operation is used to place an object
     on a flat surface, such as a table. It is assumed that the world origin is configured
-    to be on the surface of the table, and that the XY plane is flat on the surface. A 
+    to be on the surface of the table, and that the XY plane is flat on the surface. A
     "place reference pose" of joint angles is trained for the place. This function will translate
     the this reference pose to the specified X, Y, and Yaw position of the object as specified
     in `target_pose` (all other components are ignored).
@@ -318,7 +347,7 @@ def robot_planar_place(target_pose, place_reference_pose, z_offset_before, z_off
         target_pose = target_pose.pose
         if hasattr(target_pose, "pose"):
             target_pose = target_pose.pose
-    
+
     # TODO: Handle transform type as well?
 
     is_pose2d = False
@@ -328,16 +357,32 @@ def robot_planar_place(target_pose, place_reference_pose, z_offset_before, z_off
     device_manager = PyriSandboxContext.device_manager
     motion_service = device_manager.get_device_client("robotics_motion", 1)
     if is_pose2d:
-        gen = motion_service.place_object_planar(robot_name, tool_name, calib_name, place_reference_pose, target_pose,
-             z_offset_before, z_offset_place, speed_perc)
+        gen = motion_service.place_object_planar(
+            robot_name,
+            tool_name,
+            calib_name,
+            place_reference_pose,
+            target_pose,
+            z_offset_before,
+            z_offset_place,
+            speed_perc,
+        )
     else:
-        gen = motion_service.place_object_planar2(robot_name, tool_name, calib_name, place_reference_pose, target_pose,
-             z_offset_before, z_offset_place, speed_perc)
-    PyriSandboxContext.action_runner.run_action(robot_name,gen,wait)
+        gen = motion_service.place_object_planar2(
+            robot_name,
+            tool_name,
+            calib_name,
+            place_reference_pose,
+            target_pose,
+            z_offset_before,
+            z_offset_place,
+            speed_perc,
+        )
+    PyriSandboxContext.action_runner.run_action(robot_name, gen, wait)
 
 
 def _get_sandbox_functions():
-    return {       
+    return {
         "robot_movej": robot_movej,
         "robot_movel": robot_movel,
         "robot_move_joint_trajectory": robot_move_joint_trajectory,
@@ -348,8 +393,9 @@ def _get_sandbox_functions():
         "robot_get_end_pose": robot_get_end_pose,
         "robot_set_active_robot": robot_set_active_robot,
         "robot_set_origin_calibration": robot_set_origin_calibration,
-        "robot_set_active_tool": robot_set_active_tool
+        "robot_set_active_tool": robot_set_active_tool,
     }
+
 
 class RoboticsSandboxFunctionsPluginFactory(PyriSandboxFunctionsPluginFactory):
     def get_plugin_name(self):

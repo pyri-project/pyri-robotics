@@ -1,6 +1,7 @@
 import sys
 import RobotRaconteur as RR
-RRN=RR.RobotRaconteurNode.s
+
+RRN = RR.RobotRaconteurNode.s
 import numpy as np
 import argparse
 import RobotRaconteurCompanion as RRC
@@ -26,7 +27,7 @@ import math
 
 
 class RoboticsMotion_impl(object):
-    def __init__(self, device_manager, device_info = None, node: RR.RobotRaconteurNode = None):
+    def __init__(self, device_manager, device_info=None, node: RR.RobotRaconteurNode = None):
         if node is None:
             self._node = RR.RobotRaconteurNode.s
         else:
@@ -55,50 +56,50 @@ class RoboticsMotion_impl(object):
         self.ctx = ctx
 
     def _device_added(self, local_device_name):
-       pass
+        pass
 
     def _device_removed(self, local_device_name):
         pass
 
     def _generate_movej_trajectory(self, robot_client, rox_robot, q_initial, q_final, speed_perc):
         traj = self._generate_movej_trajectory2(robot_client, rox_robot, q_initial, q_final, speed_perc, None)
-                
+
         t_diff = []
-        for i in range(len(traj.waypoints)-1):
-            t_diff.append(traj.waypoints[i+1].time_from_start - traj.waypoints[i].time_from_start)
+        for i in range(len(traj.waypoints) - 1):
+            t_diff.append(traj.waypoints[i + 1].time_from_start - traj.waypoints[i].time_from_start)
 
         max_tdiff = np.max(t_diff)
         if max_tdiff <= 1e-2:
             return traj
-        
-        N_samples = int(np.ceil(max_tdiff*20))*len(traj.waypoints)
+
+        N_samples = int(np.ceil(max_tdiff * 20)) * len(traj.waypoints)
         traj = self._generate_movej_trajectory2(robot_client, rox_robot, q_initial, q_final, speed_perc, N_samples)
         return traj
 
-                  
-
     def _generate_movej_trajectory2(self, robot_client, rox_robot, q_initial, q_final, speed_perc, N_samples):
 
-        JointTrajectoryWaypoint = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectoryWaypoint",robot_client)
-        JointTrajectory = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectory",robot_client)
+        JointTrajectoryWaypoint = RRN.GetStructureType(
+            "com.robotraconteur.robotics.trajectory.JointTrajectoryWaypoint", robot_client
+        )
+        JointTrajectory = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectory", robot_client)
 
         dof = len(rox_robot.joint_type)
 
         if N_samples is None:
-            N_samples = math.ceil(np.max(np.abs(q_final-q_initial))*0.2*180/np.pi)
-            N_samples = np.max((N_samples,20))
+            N_samples = math.ceil(np.max(np.abs(q_final - q_initial)) * 0.2 * 180 / np.pi)
+            N_samples = np.max((N_samples, 20))
 
-        ss = np.linspace(0,1,N_samples)
+        ss = np.linspace(0, 1, N_samples)
 
         way_pts = np.zeros((N_samples, dof), dtype=np.float64)
         for i in range(dof):
-            way_pts[:,i] = np.linspace(q_initial[i], q_final[i], N_samples)
+            way_pts[:, i] = np.linspace(q_initial[i], q_final[i], N_samples)
 
         vlims = rox_robot.joint_vel_limit
         alims = rox_robot.joint_acc_limit
 
         path = ta.SplineInterpolator(ss, way_pts)
-        pc_vel = constraint.JointVelocityConstraint(vlims*0.95*(speed_perc/100.0))
+        pc_vel = constraint.JointVelocityConstraint(vlims * 0.95 * (speed_perc / 100.0))
         pc_acc = constraint.JointAccelerationConstraint(alims)
 
         instance = algo.TOPPRA([pc_vel, pc_acc], path, parametrizer="ParametrizeConstAccel")
@@ -107,14 +108,14 @@ class RoboticsMotion_impl(object):
         if jnt_traj is None:
             return None
 
-        ts_sample = np.linspace(0,jnt_traj.duration,N_samples)
+        ts_sample = np.linspace(0, jnt_traj.duration, N_samples)
         qs_sample = jnt_traj(ts_sample)
 
         waypoints = []
 
         for i in range(N_samples):
             wp = JointTrajectoryWaypoint()
-            wp.joint_position = qs_sample[i,:]
+            wp.joint_position = qs_sample[i, :]
             wp.time_from_start = ts_sample[i]
             waypoints.append(wp)
 
@@ -125,13 +126,13 @@ class RoboticsMotion_impl(object):
         return traj
 
     def movej(self, robot_local_device_name, q_final, speed_perc):
-        
+
         # Convert to radians
         q_final = np.deg2rad(q_final)
 
         robot = self.device_manager.get_device_client(robot_local_device_name)
         robot_info = robot.robot_info
-        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info,0)
+        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
 
         robot_state = robot.robot_state.PeekInValue()[0]
 
@@ -145,12 +146,14 @@ class RoboticsMotion_impl(object):
 
     def _generate_movel_trajectory(self, robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, q_final_seed):
 
-        JointTrajectoryWaypoint = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectoryWaypoint",robot_client)
-        JointTrajectory = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectory",robot_client)
+        JointTrajectoryWaypoint = RRN.GetStructureType(
+            "com.robotraconteur.robotics.trajectory.JointTrajectoryWaypoint", robot_client
+        )
+        JointTrajectory = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectory", robot_client)
 
         dof = len(rox_robot.joint_type)
 
-        if isinstance(initial_q_or_T,rox.Robot):
+        if isinstance(initial_q_or_T, rox.Robot):
             T_initial = initial_q_or_T
             q_initial = invkin.update_ik_info3(rox_robot, initial_q_or_T, np.random.randn((dof,)))
         else:
@@ -159,60 +162,60 @@ class RoboticsMotion_impl(object):
 
         p_diff = T_final.p - T_initial.p
         R_diff = np.transpose(T_initial.R) @ T_final.R
-        k,theta = rox.R2rot(R_diff)
+        k, theta = rox.R2rot(R_diff)
 
-        N_samples_translate = np.linalg.norm(p_diff)*100.0
-        N_samples_rot = np.abs(theta)*0.25*180/np.pi
+        N_samples_translate = np.linalg.norm(p_diff) * 100.0
+        N_samples_rot = np.abs(theta) * 0.25 * 180 / np.pi
 
-        N_samples_translate = np.linalg.norm(p_diff)*100.0
-        N_samples_rot = np.abs(theta)*0.2*180/np.pi
+        N_samples_translate = np.linalg.norm(p_diff) * 100.0
+        N_samples_rot = np.abs(theta) * 0.2 * 180 / np.pi
 
-        N_samples = math.ceil(np.max((N_samples_translate,N_samples_rot,20)))
+        N_samples = math.ceil(np.max((N_samples_translate, N_samples_rot, 20)))
 
-        ss = np.linspace(0,1,N_samples)
+        ss = np.linspace(0, 1, N_samples)
 
         if q_final_seed is None:
             q_final, res = invkin.update_ik_info3(rox_robot, T_final, q_initial)
         else:
             q_final, res = invkin.update_ik_info3(rox_robot, T_final, q_final_seed)
-        #assert res, "Inverse kinematics failed"
+        # assert res, "Inverse kinematics failed"
 
         way_pts = np.zeros((N_samples, dof), dtype=np.float64)
-        way_pts[0,:] = q_initial
-        for i in range(1,N_samples):
-            s = float(i)/(N_samples-1)
-            R_i = T_initial.R @ rox.rot(k,theta * s)
+        way_pts[0, :] = q_initial
+        for i in range(1, N_samples):
+            s = float(i) / (N_samples - 1)
+            R_i = T_initial.R @ rox.rot(k, theta * s)
             p_i = (p_diff * s) + T_initial.p
-            T_i = rox.Transform(R_i,p_i)
-            #try:
+            T_i = rox.Transform(R_i, p_i)
+            # try:
             #    q, res = invkin.update_ik_info3(rox_robot, T_i, way_pts[i-1,:])
-            #except AssertionError:
-            ik_seed = (1.0-s)*q_initial + s*q_final
+            # except AssertionError:
+            ik_seed = (1.0 - s) * q_initial + s * q_final
             q, res = invkin.update_ik_info3(rox_robot, T_i, ik_seed)
             assert res, "Inverse kinematics failed"
-            way_pts[i,:] = q
+            way_pts[i, :] = q
 
         vlims = rox_robot.joint_vel_limit
         alims = rox_robot.joint_acc_limit
 
         path = ta.SplineInterpolator(ss, way_pts)
-        pc_vel = constraint.JointVelocityConstraint(vlims*0.95*speed_perc/100.0)
+        pc_vel = constraint.JointVelocityConstraint(vlims * 0.95 * speed_perc / 100.0)
         pc_acc = constraint.JointAccelerationConstraint(alims)
 
         instance = algo.TOPPRA([pc_vel, pc_acc], path, parametrizer="ParametrizeConstAccel")
         jnt_traj = instance.compute_trajectory()
-        
+
         if jnt_traj is None:
             return None
 
-        ts_sample = np.linspace(0,jnt_traj.duration,N_samples)
+        ts_sample = np.linspace(0, jnt_traj.duration, N_samples)
         qs_sample = jnt_traj(ts_sample)
 
         waypoints = []
 
         for i in range(N_samples):
             wp = JointTrajectoryWaypoint()
-            wp.joint_position = qs_sample[i,:]
+            wp.joint_position = qs_sample[i, :]
             wp.time_from_start = ts_sample[i]
             waypoints.append(wp)
 
@@ -222,14 +225,16 @@ class RoboticsMotion_impl(object):
 
         return traj
 
-    def movel(self, robot_local_device_name, pose_final, frame, robot_origin_calib_global_name, speed_perc, final_seed = None):
-        
+    def movel(
+        self, robot_local_device_name, pose_final, frame, robot_origin_calib_global_name, speed_perc, final_seed=None
+    ):
+
         robot = self.device_manager.get_device_client(robot_local_device_name)
-        geom_util = GeometryUtil(client_obj = robot)
+        geom_util = GeometryUtil(client_obj=robot)
 
         if frame.lower() == "world":
-            var_storage = self.device_manager.get_device_client("variable_storage")            
-            robot_origin_pose = var_storage.getf_variable_value("globals",robot_origin_calib_global_name).data
+            var_storage = self.device_manager.get_device_client("variable_storage")
+            robot_origin_pose = var_storage.getf_variable_value("globals", robot_origin_calib_global_name).data
             T_rob = geom_util.named_pose_to_rox_transform(robot_origin_pose.pose)
             T_des1 = geom_util.pose_to_rox_transform(pose_final)
             T_des = T_rob.inv() * T_des1
@@ -237,10 +242,10 @@ class RoboticsMotion_impl(object):
         elif frame.lower() == "robot":
             T_des = geom_util.pose_to_rox_transform(pose_final)
         else:
-            assert False, "Unknown parent frame for movel"        
+            assert False, "Unknown parent frame for movel"
 
         robot_info = robot.robot_info
-        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info,0)
+        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
 
         robot_state = robot.robot_state.PeekInValue()[0]
 
@@ -253,27 +258,32 @@ class RoboticsMotion_impl(object):
 
         return TrajectoryMoveGenerator(robot, rox_robot, traj, self._node)
 
-    def _generate_movel_trajectory_tool_j_range(self, robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, final_seed):
+    def _generate_movel_trajectory_tool_j_range(
+        self, robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, final_seed
+    ):
 
         # Rotate joint 6 initial position to try to converge
         try:
-            return self._generate_movel_trajectory(robot_client,rox_robot,initial_q_or_T,T_final,speed_perc,final_seed)
+            return self._generate_movel_trajectory(
+                robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, final_seed
+            )
         except AssertionError:
-            if not isinstance(initial_q_or_T,np.ndarray):
-               raise
-            #raise
+            if not isinstance(initial_q_or_T, np.ndarray):
+                raise
+            # raise
         p = final_seed
         p1 = float(p[-1])
         p2 = float(p[-1])
         while True:
-            
             if p1 > rox_robot.joint_upper_limit[-1] and p2 < rox_robot.joint_lower_limit[-1]:
                 assert False, "Could not solve inverse kinematics for grab or place operation"
             p1 = p1 + np.deg2rad(30)
             if p1 <= rox_robot.joint_upper_limit[-1]:
                 p[-1] = p1
                 try:
-                    res = self._generate_movel_trajectory(robot_client,rox_robot,initial_q_or_T,T_final,speed_perc,p)
+                    res = self._generate_movel_trajectory(
+                        robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, p
+                    )
                     return res
                 except AssertionError:
                     pass
@@ -281,15 +291,29 @@ class RoboticsMotion_impl(object):
             if p2 >= rox_robot.joint_lower_limit[-1]:
                 p[-1] = p2
                 try:
-                    res = self._generate_movel_trajectory(robot_client,rox_robot,initial_q_or_T,T_final,speed_perc,p)
+                    res = self._generate_movel_trajectory(
+                        robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, p
+                    )
                     return res
                 except AssertionError:
-                    pass           
+                    pass
 
-    def _do_grab_place_object_planar(self, robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-        reference_pose_global_name, object_x, object_y, object_theta, z_offset_before, z_offset_grab, speed_perc, grab):
+    def _do_grab_place_object_planar(
+        self,
+        robot_local_device_name,
+        tool_local_device_name,
+        robot_origin_calib_global_name,
+        reference_pose_global_name,
+        object_x,
+        object_y,
+        object_theta,
+        z_offset_before,
+        z_offset_grab,
+        speed_perc,
+        grab,
+    ):
 
-        var_storage = self.device_manager.get_device_client("variable_storage",0.1)
+        var_storage = self.device_manager.get_device_client("variable_storage", 0.1)
 
         robot = self.device_manager.get_device_client(robot_local_device_name)
         tool = self.device_manager.get_device_client(tool_local_device_name)
@@ -299,12 +323,11 @@ class RoboticsMotion_impl(object):
 
         T_robot = self._geom_util.named_pose_to_rox_transform(robot_origin_calib.data.pose)
 
-
         robot_info = robot.robot_info
-        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info,0)
+        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
 
         # The object's pose in world coordinates
-        T_object = rox.Transform(rox.rot([0.,0.,1.],object_theta),[object_x,object_y,0.])
+        T_object = rox.Transform(rox.rot([0.0, 0.0, 1.0], object_theta), [object_x, object_y, 0.0])
 
         # The robot's reference pose in its own frame
         T_reference_pose_r = rox.fwdkin(rox_robot, np.deg2rad(reference_pose.data))
@@ -348,17 +371,21 @@ class RoboticsMotion_impl(object):
         # print()
 
         final_seed = np.deg2rad(reference_pose.data)
-        traj_before = self._generate_movel_trajectory_tool_j_range(robot, rox_robot, q_current, T_grab_pose_before_r, speed_perc, final_seed)
+        traj_before = self._generate_movel_trajectory_tool_j_range(
+            robot, rox_robot, q_current, T_grab_pose_before_r, speed_perc, final_seed
+        )
 
         q_init_grab = traj_before.waypoints[-1].joint_position
-        traj_grab = self._generate_movel_trajectory_tool_j_range(robot, rox_robot, q_init_grab, T_grab_pose_r, speed_perc, q_init_grab)
+        traj_grab = self._generate_movel_trajectory_tool_j_range(
+            robot, rox_robot, q_init_grab, T_grab_pose_r, speed_perc, q_init_grab
+        )
 
         q_init_after = traj_grab.waypoints[-1].joint_position
-        traj_after = self._generate_movel_trajectory_tool_j_range(robot, rox_robot, q_init_after, T_grab_pose_before_r, speed_perc, q_init_grab)
-        
+        traj_after = self._generate_movel_trajectory_tool_j_range(
+            robot, rox_robot, q_init_after, T_grab_pose_before_r, speed_perc, q_init_grab
+        )
 
-        gen = PickPlaceMotionGenerator(robot, rox_robot, tool, traj_before, traj_grab, traj_after,
-            grab, self._node)
+        gen = PickPlaceMotionGenerator(robot, rox_robot, tool, traj_before, traj_grab, traj_after, grab, self._node)
 
         # robot.jog_freespace(q_grab_before,max_velocity,True)
         # time.sleep(0.5)
@@ -367,18 +394,47 @@ class RoboticsMotion_impl(object):
         # robot.jog_freespace(q_grab_before,max_velocity*.25,True)
         return gen
 
-    def grab_object_planar(self, robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-        reference_pose_global_name, object_world_pose, z_offset_before, z_offset_grab, speed_perc):
-        
+    def grab_object_planar(
+        self,
+        robot_local_device_name,
+        tool_local_device_name,
+        robot_origin_calib_global_name,
+        reference_pose_global_name,
+        object_world_pose,
+        z_offset_before,
+        z_offset_grab,
+        speed_perc,
+    ):
+
         object_x = object_world_pose["position"]["x"]
         object_y = object_world_pose["position"]["y"]
         object_theta = object_world_pose["orientation"]
-        
-        return self._do_grab_place_object_planar(robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-            reference_pose_global_name, object_x, object_y, object_theta, z_offset_before, z_offset_grab, speed_perc, True)
 
-    def grab_object_planar2(self, robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-        reference_pose_global_name, object_world_pose, z_offset_before, z_offset_grab, speed_perc):
+        return self._do_grab_place_object_planar(
+            robot_local_device_name,
+            tool_local_device_name,
+            robot_origin_calib_global_name,
+            reference_pose_global_name,
+            object_x,
+            object_y,
+            object_theta,
+            z_offset_before,
+            z_offset_grab,
+            speed_perc,
+            True,
+        )
+
+    def grab_object_planar2(
+        self,
+        robot_local_device_name,
+        tool_local_device_name,
+        robot_origin_calib_global_name,
+        reference_pose_global_name,
+        object_world_pose,
+        z_offset_before,
+        z_offset_grab,
+        speed_perc,
+    ):
 
         object_x = object_world_pose["position"]["x"]
         object_y = object_world_pose["position"]["y"]
@@ -387,21 +443,61 @@ class RoboticsMotion_impl(object):
         assert np.abs(object_rpy[1]) < np.deg2rad(15), "Object is not flat on surface!"
         object_theta = object_rpy[2]
 
-        return self._do_grab_place_object_planar(robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-            reference_pose_global_name, object_x, object_y, object_theta, z_offset_before, z_offset_grab, speed_perc, True)
+        return self._do_grab_place_object_planar(
+            robot_local_device_name,
+            tool_local_device_name,
+            robot_origin_calib_global_name,
+            reference_pose_global_name,
+            object_x,
+            object_y,
+            object_theta,
+            z_offset_before,
+            z_offset_grab,
+            speed_perc,
+            True,
+        )
 
-    def place_object_planar(self, robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-        reference_pose_global_name, object_world_pose, z_offset_before, z_offset_grab, speed_perc):
-        
+    def place_object_planar(
+        self,
+        robot_local_device_name,
+        tool_local_device_name,
+        robot_origin_calib_global_name,
+        reference_pose_global_name,
+        object_world_pose,
+        z_offset_before,
+        z_offset_grab,
+        speed_perc,
+    ):
+
         object_x = object_world_pose["position"]["x"]
         object_y = object_world_pose["position"]["y"]
         object_theta = object_world_pose["orientation"]
-        
-        return self._do_grab_place_object_planar(robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-            reference_pose_global_name, object_x, object_y, object_theta, z_offset_before, z_offset_grab, speed_perc, False)
 
-    def place_object_planar2(self, robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-        reference_pose_global_name, object_world_pose, z_offset_before, z_offset_grab, speed_perc):
+        return self._do_grab_place_object_planar(
+            robot_local_device_name,
+            tool_local_device_name,
+            robot_origin_calib_global_name,
+            reference_pose_global_name,
+            object_x,
+            object_y,
+            object_theta,
+            z_offset_before,
+            z_offset_grab,
+            speed_perc,
+            False,
+        )
+
+    def place_object_planar2(
+        self,
+        robot_local_device_name,
+        tool_local_device_name,
+        robot_origin_calib_global_name,
+        reference_pose_global_name,
+        object_world_pose,
+        z_offset_before,
+        z_offset_grab,
+        speed_perc,
+    ):
 
         object_x = object_world_pose["position"]["x"]
         object_y = object_world_pose["position"]["y"]
@@ -410,13 +506,24 @@ class RoboticsMotion_impl(object):
         assert np.abs(object_rpy[1]) < np.deg2rad(5), "Target location is not flat on surface!"
         object_theta = object_rpy[2]
 
-        return self._do_grab_place_object_planar(robot_local_device_name, tool_local_device_name, robot_origin_calib_global_name,
-            reference_pose_global_name, object_x, object_y, object_theta, z_offset_before, z_offset_grab, speed_perc, False)
+        return self._do_grab_place_object_planar(
+            robot_local_device_name,
+            tool_local_device_name,
+            robot_origin_calib_global_name,
+            reference_pose_global_name,
+            object_x,
+            object_y,
+            object_theta,
+            z_offset_before,
+            z_offset_grab,
+            speed_perc,
+            False,
+        )
 
     def move_joint_trajectory(self, robot_local_device_name, trajectory, speed_perc):
-        
+
         if speed_perc != 100.0:
-            t_scale = 100.0/speed_perc
+            t_scale = 100.0 / speed_perc
             traj2 = copy.deepcopy(trajectory)
 
             for wp in traj2.waypoints:
@@ -427,9 +534,11 @@ class RoboticsMotion_impl(object):
         robot = self.device_manager.get_device_client(robot_local_device_name)
 
         robot_info = robot.robot_info
-        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info,0)        
+        rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
 
         return TrajectoryMoveGenerator(robot, rox_robot, trajectory, self._node)
+
+
 class EmptyGenerator:
     def __init__(self):
         pass
@@ -442,6 +551,7 @@ class EmptyGenerator:
 
     def Abort(self):
         pass
+
 
 class TrajectoryMoveGenerator:
     def __init__(self, robot, rox_robot, trajectory, node):
@@ -460,7 +570,6 @@ class TrajectoryMoveGenerator:
 
     def Next(self):
         with self._lock:
-
             if self._aborted:
                 raise RR.OperationAbortedException("")
 
@@ -476,9 +585,8 @@ class TrajectoryMoveGenerator:
                 ret.trajectory_time = 0.0
                 ret.move_state = self._state
                 return ret
-            
+
             elif self._state == self._ret_codes["move_planned"]:
-                
                 robot_mode = self.robot.command_mode
 
                 if robot_mode != self._command_modes["trajectory"]:
@@ -486,7 +594,7 @@ class TrajectoryMoveGenerator:
                     time.sleep(0.005)
                     self.robot.command_mode = self._command_modes["trajectory"]
 
-                self.gen=self.robot.execute_trajectory(self.trajectory)
+                self.gen = self.robot.execute_trajectory(self.trajectory)
 
                 self._state = self._ret_codes["moving"]
 
@@ -499,7 +607,6 @@ class TrajectoryMoveGenerator:
                 return ret
 
             elif self._state == self._ret_codes["moving"]:
-
                 traj_done = False
                 gen_ret = None
                 try:
@@ -521,7 +628,7 @@ class TrajectoryMoveGenerator:
                 else:
                     _wait_for_robot_stop(self.robot)
                     self._closed = True
-                    ret.action_status = 3,
+                    ret.action_status = (3,)
                     ret.move_state = self._ret_codes["move_complete"]
                     self._state = self._ret_codes["move_complete"]
 
@@ -541,8 +648,8 @@ class TrajectoryMoveGenerator:
             if self.gen:
                 self.gen.Abort()
 
-class PickPlaceMotionGenerator:
 
+class PickPlaceMotionGenerator:
     def __init__(self, robot, rox_robot, tool, traj_before, traj_grab, traj_after, grab, node):
         self.node = node
         self.robot = robot
@@ -563,7 +670,7 @@ class PickPlaceMotionGenerator:
 
         self._robot_motion_status = self.node.GetStructureType("tech.pyri.robotics.motion.RobotMotionPlanarOpStatus")
         self._action_consts = self.node.GetConstants("com.robotraconteur.action")
-        self._motion_consts= self.node.GetConstants("tech.pyri.robotics.motion")
+        self._motion_consts = self.node.GetConstants("tech.pyri.robotics.motion")
         self._command_modes = self.node.GetConstants("com.robotraconteur.robotics.robot")["RobotCommandMode"]
 
     def Abort(self):
@@ -572,7 +679,7 @@ class PickPlaceMotionGenerator:
                 self._gen.Abort()
             self._aborted = True
             self._wait_next_cv.notify_all()
-    
+
     def Close(self):
         with self._wait_next_cv:
             if self._gen is not None:
@@ -590,7 +697,7 @@ class PickPlaceMotionGenerator:
     #             self._wait_next_cv.notify_all()
 
     #     self.robot.async_jog_freespace(q_desired, max_velocity, True, h,15)
-        
+
     #     while True:
     #         if self._jog_done:
     #             if self._jog_err:
@@ -610,7 +717,6 @@ class PickPlaceMotionGenerator:
 
     def Next(self):
         with self._wait_next_cv:
-
             if self._aborted:
                 raise RR.OperationAbortedException("")
 
@@ -689,7 +795,7 @@ class PickPlaceMotionGenerator:
                 ret.action_status = action_codes["running"]
                 ret.motion_state = motion_codes["motion_step_running"]
                 ret.planned_motion = self.traj_after
-                self._execute_trajectory(self.traj_after)                
+                self._execute_trajectory(self.traj_after)
                 self._step = 8
                 return ret
             if self._step == 8:
@@ -708,7 +814,7 @@ class PickPlaceMotionGenerator:
                 raise RR.StopIterationException("")
 
     def _execute_trajectory(self, traj):
-        
+
         robot_mode = self.robot.command_mode
         self._gen_next_done = False
         self._gen_next_err = None
@@ -718,26 +824,26 @@ class PickPlaceMotionGenerator:
             time.sleep(0.005)
             self.robot.command_mode = self._command_modes["trajectory"]
 
-        self.gen=self.robot.execute_trajectory(traj)
+        self.gen = self.robot.execute_trajectory(traj)
 
     def _do_traj_next(self):
         if self.gen is None:
             return True
 
-        def h(res,err):
+        def h(res, err):
             with self._wait_next_cv:
                 self._gen_next_done = True
                 if err is not None:
                     self._gen_next_err = err
                 self._wait_next_cv.notify_all()
 
-        self.gen.AsyncNext(None,h)
+        self.gen.AsyncNext(None, h)
 
         while True:
             if self._gen_next_done:
                 _wait_for_robot_stop(self.robot)
                 if self._gen_next_err:
-                    if isinstance(self._gen_next_err,RR.StopIterationException):
+                    if isinstance(self._gen_next_err, RR.StopIterationException):
                         return True
                     raise self._gen_next_err
                 else:
@@ -746,15 +852,16 @@ class PickPlaceMotionGenerator:
 
         return False
 
+
 def _wait_for_robot_stop(robot):
     iter_ = 0
     last_pos = []
-    while(True):
+    while True:
         iter_ += 1
         if iter_ > 5000:
             raise Exception("Robot did not stop moving after trajectory completion!")
-    
-        robot_state,_ = robot.robot_state.PeekInValue()
+
+        robot_state, _ = robot.robot_state.PeekInValue()
 
         pos = robot_state.joint_position
         if pos is None or len(pos) == 0:
@@ -765,10 +872,10 @@ def _wait_for_robot_stop(robot):
             last_pos.pop(0)
 
         if len(last_pos) == 5:
-            err5=np.zeros((4,),dtype=np.float64)
+            err5 = np.zeros((4,), dtype=np.float64)
             for i in range(4):
-                err5[i] = np.max(np.abs(last_pos[i+1] - last_pos[0]))
-            
+                err5[i] = np.max(np.abs(last_pos[i + 1] - last_pos[0]))
+
             err = np.max(err5)
             if err > 1e-3:
                 print(f"moving: err: {err}")
@@ -776,22 +883,31 @@ def _wait_for_robot_stop(robot):
                 break
         time.sleep(0.005)
 
+
 def main():
 
-    with PyriServiceNodeSetup("tech.pyri.robotics.motion", 55921, \
-        extra_service_defs=[(__package__,'tech.pyri.robotics.motion.robdef')], \
-        default_info = (__package__,"pyri_robotics_motion_service_default_info.yml"), \
-        display_description="PyRI Robotics Motion Service", device_manager_autoconnect=False, \
-        distribution_name="pyri-robotics") as service_node_setup:
-        
+    with PyriServiceNodeSetup(
+        "tech.pyri.robotics.motion",
+        55921,
+        extra_service_defs=[(__package__, "tech.pyri.robotics.motion.robdef")],
+        default_info=(__package__, "pyri_robotics_motion_service_default_info.yml"),
+        display_description="PyRI Robotics Motion Service",
+        device_manager_autoconnect=False,
+        distribution_name="pyri-robotics",
+    ) as service_node_setup:
         # create object
-        RoboticsMotion_inst = RoboticsMotion_impl(service_node_setup.device_manager, device_info=service_node_setup.device_info_struct, node = RRN)
+        RoboticsMotion_inst = RoboticsMotion_impl(
+            service_node_setup.device_manager, device_info=service_node_setup.device_info_struct, node=RRN
+        )
         # register service with service name "robotics_motion", type "tech.pyri.robotics.motion.RoboticsMotionService",
         # actual object: VisionArucoDetection_inst
-        service_node_setup.register_service("robotics_motion","tech.pyri.robotics.motion.RoboticsMotionService",RoboticsMotion_inst)
+        service_node_setup.register_service(
+            "robotics_motion", "tech.pyri.robotics.motion.RoboticsMotionService", RoboticsMotion_inst
+        )
 
-        #Wait for the user to shutdown the service
+        # Wait for the user to shutdown the service
         service_node_setup.wait_exit()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()
