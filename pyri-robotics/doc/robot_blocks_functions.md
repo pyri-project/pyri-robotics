@@ -27,7 +27,7 @@ Parameters:
 
     robot_movel(target_pose, speed_perc, frame, wait)
 
-Move a robot in a strait line in cartesian space with the specified 
+Move a robot in a strait line in cartesian space with the specified
 speed percentage. A
 trapezoidal trajectory will be used for the move. If wait is `True`,
 the function will block until the robot has stopped. If it is
@@ -104,7 +104,7 @@ state (int): 1 to open, 0 to close
 
 Execute a planar grab operation. The planar grab operation is useful to grab an object
 off a flat surface, such as a table. It is assumed that the world origin is configured
-to be on the surface of the table, and that the XY plane is flat on the surface. A 
+to be on the surface of the table, and that the XY plane is flat on the surface. A
 "reference pose" of joint angles is trained for the grab. This function will translate
 the this reference pose to the specified X, Y, and Yaw position of the object as specified
 in `object_pose` (all other components are ignored).
@@ -136,7 +136,7 @@ Parameters:
 
 Execute a planar place operation. The planar place operation is used to place an object
 on a flat surface, such as a table. It is assumed that the world origin is configured
-to be on the surface of the table, and that the XY plane is flat on the surface. A 
+to be on the surface of the table, and that the XY plane is flat on the surface. A
 "place reference pose" of joint angles is trained for the place. This function will translate
 the this reference pose to the specified X, Y, and Yaw position of the object as specified
 in `target_pose` (all other components are ignored).
