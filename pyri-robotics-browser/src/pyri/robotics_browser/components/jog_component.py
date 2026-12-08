@@ -550,7 +550,7 @@ class PyriJogComponent(PyriVue):
     async def refresh_joint_pose_options(self, evt):
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-            joint_pose_names = await var_storage.async_filter_variables("globals", ".*", ["joint_pose"], None)
+            joint_pose_names = await var_storage.async_filter_variables("globals", ".*", ["kind:joint_pose"], None)
             self.load_joint_pose_options = to_js2(joint_pose_names)
         except:
             traceback.print_exc()
@@ -580,7 +580,7 @@ class PyriJogComponent(PyriVue):
                     name,
                     "double[]",
                     RR.VarValue(np.deg2rad(np.array(joint_angles, dtype=np.float64)), "double[]"),
-                    ["joint_pose"],
+                    ["kind:joint_pose"],
                     persistence=variable_persistence["const"],
                     doc="Saved joint pose",
                 ),

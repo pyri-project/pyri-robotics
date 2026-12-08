@@ -47,6 +47,9 @@ pyri-robotics-type-adapter = "pyri.robotics.device_type_adapter:get_device_type_
 [project.entry-points."pyri.plugins.sandbox_functions"]
 pyri-robotics-sandbox-functions = "pyri.robotics.sandbox_functions:get_sandbox_functions_factory"
 
+[project.entry-points."pyri.plugins.variable_tags"]
+pyri-robotics-variable-tags = "pyri.robotics.variable_tags:get_variable_tags_factory"
+
 [project.entry-points."pyri.plugins.blockly"]
 pyri-robotics-plugin-blockly = "pyri.robotics.blockly:get_blockly_factory"
 
