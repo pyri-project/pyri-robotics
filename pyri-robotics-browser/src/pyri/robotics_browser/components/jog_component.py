@@ -20,6 +20,7 @@ import asyncio
 from pyodide.ffi import jsnull
 
 import numpy as np
+from pyri.util.variable_storage import new_variable_definition
 
 
 def R2rpy(R):
@@ -524,7 +525,8 @@ class PyriJogComponent(PyriVue):
             selected_pose = self.load_joint_pose_selected
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             joint_pose = await var_storage.async_getf_variable_value("globals", selected_pose, None)
-            self.set_standby_joint_angles(list(joint_pose.data))
+            # Saved joint poses are in radians; the standby fields are in degrees
+            self.set_standby_joint_angles(list(np.rad2deg(joint_pose.data)))
 
         except:
             traceback.print_exc()
@@ -548,7 +550,7 @@ class PyriJogComponent(PyriVue):
     async def refresh_joint_pose_options(self, evt):
         try:
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
-            joint_pose_names = await var_storage.async_filter_variables("globals", ".*", ["joint_pose"], None)
+            joint_pose_names = await var_storage.async_filter_variables("globals", ".*", ["kind:joint_pose"], None)
             self.load_joint_pose_options = to_js2(joint_pose_names)
         except:
             traceback.print_exc()
@@ -569,20 +571,19 @@ class PyriJogComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
 
-            await var_storage.async_add_variable2(
-                "globals",
-                name,
-                "double[]",
-                RR.VarValue(np.array(joint_angles, dtype=np.float64), "double[]"),
-                ["joint_pose"],
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                "Saved joint pose",
+            await var_storage.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    var_storage,
+                    "globals",
+                    name,
+                    "double[]",
+                    RR.VarValue(np.deg2rad(np.array(joint_angles, dtype=np.float64)), "double[]"),
+                    ["kind:joint_pose"],
+                    persistence=variable_persistence["const"],
+                    doc="Saved joint pose",
+                ),
                 False,
                 None,
             )

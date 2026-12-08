@@ -55,10 +55,10 @@ class RoboticsMotion_impl(object):
         self.service_path = service_path
         self.ctx = ctx
 
-    def _device_added(self, local_device_name):
+    def _device_added(self, nickname):
         pass
 
-    def _device_removed(self, local_device_name):
+    def _device_removed(self, nickname):
         pass
 
     def _generate_movej_trajectory(self, robot_client, rox_robot, q_initial, q_final, speed_perc):
@@ -125,12 +125,11 @@ class RoboticsMotion_impl(object):
 
         return traj
 
-    def movej(self, robot_local_device_name, q_final, speed_perc):
+    def movej(self, robot_nickname, q_final, speed_perc):
+        # q_final is in radians
+        q_final = np.asarray(q_final, dtype=np.float64)
 
-        # Convert to radians
-        q_final = np.deg2rad(q_final)
-
-        robot = self.device_manager.get_device_client(robot_local_device_name)
+        robot = self.device_manager.get_device_client(robot_nickname)
         robot_info = robot.robot_info
         rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
 
@@ -225,11 +224,9 @@ class RoboticsMotion_impl(object):
 
         return traj
 
-    def movel(
-        self, robot_local_device_name, pose_final, frame, robot_origin_calib_global_name, speed_perc, final_seed=None
-    ):
+    def movel(self, robot_nickname, pose_final, frame, robot_origin_calib_global_name, speed_perc, final_seed=None):
 
-        robot = self.device_manager.get_device_client(robot_local_device_name)
+        robot = self.device_manager.get_device_client(robot_nickname)
         geom_util = GeometryUtil(client_obj=robot)
 
         if frame.lower() == "world":
@@ -300,8 +297,8 @@ class RoboticsMotion_impl(object):
 
     def _do_grab_place_object_planar(
         self,
-        robot_local_device_name,
-        tool_local_device_name,
+        robot_nickname,
+        tool_nickname,
         robot_origin_calib_global_name,
         reference_pose_global_name,
         object_x,
@@ -315,8 +312,8 @@ class RoboticsMotion_impl(object):
 
         var_storage = self.device_manager.get_device_client("variable_storage", 0.1)
 
-        robot = self.device_manager.get_device_client(robot_local_device_name)
-        tool = self.device_manager.get_device_client(tool_local_device_name)
+        robot = self.device_manager.get_device_client(robot_nickname)
+        tool = self.device_manager.get_device_client(tool_nickname)
 
         reference_pose = var_storage.getf_variable_value("globals", reference_pose_global_name)
         robot_origin_calib = var_storage.getf_variable_value("globals", robot_origin_calib_global_name)
@@ -330,7 +327,7 @@ class RoboticsMotion_impl(object):
         T_object = rox.Transform(rox.rot([0.0, 0.0, 1.0], object_theta), [object_x, object_y, 0.0])
 
         # The robot's reference pose in its own frame
-        T_reference_pose_r = rox.fwdkin(rox_robot, np.deg2rad(reference_pose.data))
+        T_reference_pose_r = rox.fwdkin(rox_robot, np.asarray(reference_pose.data, dtype=np.float64))
 
         # The robot's reference pose in world coordinates
         T_reference_pose = T_robot * T_reference_pose_r
@@ -370,7 +367,7 @@ class RoboticsMotion_impl(object):
         # print(f"q_grab: {q_grab}")
         # print()
 
-        final_seed = np.deg2rad(reference_pose.data)
+        final_seed = np.asarray(reference_pose.data, dtype=np.float64)
         traj_before = self._generate_movel_trajectory_tool_j_range(
             robot, rox_robot, q_current, T_grab_pose_before_r, speed_perc, final_seed
         )
@@ -396,8 +393,8 @@ class RoboticsMotion_impl(object):
 
     def grab_object_planar(
         self,
-        robot_local_device_name,
-        tool_local_device_name,
+        robot_nickname,
+        tool_nickname,
         robot_origin_calib_global_name,
         reference_pose_global_name,
         object_world_pose,
@@ -411,8 +408,8 @@ class RoboticsMotion_impl(object):
         object_theta = object_world_pose["orientation"]
 
         return self._do_grab_place_object_planar(
-            robot_local_device_name,
-            tool_local_device_name,
+            robot_nickname,
+            tool_nickname,
             robot_origin_calib_global_name,
             reference_pose_global_name,
             object_x,
@@ -426,8 +423,8 @@ class RoboticsMotion_impl(object):
 
     def grab_object_planar2(
         self,
-        robot_local_device_name,
-        tool_local_device_name,
+        robot_nickname,
+        tool_nickname,
         robot_origin_calib_global_name,
         reference_pose_global_name,
         object_world_pose,
@@ -444,8 +441,8 @@ class RoboticsMotion_impl(object):
         object_theta = object_rpy[2]
 
         return self._do_grab_place_object_planar(
-            robot_local_device_name,
-            tool_local_device_name,
+            robot_nickname,
+            tool_nickname,
             robot_origin_calib_global_name,
             reference_pose_global_name,
             object_x,
@@ -459,8 +456,8 @@ class RoboticsMotion_impl(object):
 
     def place_object_planar(
         self,
-        robot_local_device_name,
-        tool_local_device_name,
+        robot_nickname,
+        tool_nickname,
         robot_origin_calib_global_name,
         reference_pose_global_name,
         object_world_pose,
@@ -474,8 +471,8 @@ class RoboticsMotion_impl(object):
         object_theta = object_world_pose["orientation"]
 
         return self._do_grab_place_object_planar(
-            robot_local_device_name,
-            tool_local_device_name,
+            robot_nickname,
+            tool_nickname,
             robot_origin_calib_global_name,
             reference_pose_global_name,
             object_x,
@@ -489,8 +486,8 @@ class RoboticsMotion_impl(object):
 
     def place_object_planar2(
         self,
-        robot_local_device_name,
-        tool_local_device_name,
+        robot_nickname,
+        tool_nickname,
         robot_origin_calib_global_name,
         reference_pose_global_name,
         object_world_pose,
@@ -507,8 +504,8 @@ class RoboticsMotion_impl(object):
         object_theta = object_rpy[2]
 
         return self._do_grab_place_object_planar(
-            robot_local_device_name,
-            tool_local_device_name,
+            robot_nickname,
+            tool_nickname,
             robot_origin_calib_global_name,
             reference_pose_global_name,
             object_x,
@@ -520,7 +517,7 @@ class RoboticsMotion_impl(object):
             False,
         )
 
-    def move_joint_trajectory(self, robot_local_device_name, trajectory, speed_perc):
+    def move_joint_trajectory(self, robot_nickname, trajectory, speed_perc):
 
         if speed_perc != 100.0:
             t_scale = 100.0 / speed_perc
@@ -531,7 +528,7 @@ class RoboticsMotion_impl(object):
 
             trajectory = traj2
 
-        robot = self.device_manager.get_device_client(robot_local_device_name)
+        robot = self.device_manager.get_device_client(robot_nickname)
 
         robot_info = robot.robot_info
         rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)

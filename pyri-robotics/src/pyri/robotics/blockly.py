@@ -17,7 +17,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         category="Robotics",
         blockly_json={
             "type": "robot_movej",
-            "message0": "robot movej with speed %1 wait %2 to degrees %3",
+            "message0": "robot movej with speed %1 wait %2 to joint position (radians) %3",
             "args0": [
                 {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
@@ -26,7 +26,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "previousStatement": None,
             "nextStatement": None,
             "colour": 0,
-            "tooltip": "Move joints to absolute position",
+            "tooltip": "Move joints to absolute position, in radians",
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.robot_movej, "JOINT_VECTOR", "SPEED", "WAIT"),
@@ -96,7 +96,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "message0": "get robot joint position",
             "output": None,
             "colour": 340,
-            "tooltip": "Get robot joint position in deg or m",
+            "tooltip": "Get robot joint position in radians (or meters for prismatic joints)",
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.robot_get_joint_position,),
