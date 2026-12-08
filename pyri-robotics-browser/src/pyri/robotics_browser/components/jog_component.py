@@ -20,6 +20,7 @@ import asyncio
 from pyodide.ffi import jsnull
 
 import numpy as np
+from pyri.util.variable_storage import new_variable_definition
 
 
 def R2rpy(R):
@@ -570,21 +571,19 @@ class PyriJogComponent(PyriVue):
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             var_consts = RRN.GetConstants("tech.pyri.variable_storage", var_storage)
             variable_persistence = var_consts["VariablePersistence"]
-            variable_protection_level = var_consts["VariableProtectionLevel"]
 
-            await var_storage.async_add_variable2(
-                "globals",
-                name,
-                "double[]",
-                # The standby fields are in degrees; joint poses are saved in radians
-                RR.VarValue(np.deg2rad(np.array(joint_angles, dtype=np.float64)), "double[]"),
-                ["joint_pose"],
-                {},
-                variable_persistence["const"],
-                None,
-                variable_protection_level["read_write"],
-                [],
-                "Saved joint pose",
+            await var_storage.async_add_variable3(
+                new_variable_definition(
+                    RRN,
+                    var_storage,
+                    "globals",
+                    name,
+                    "double[]",
+                    RR.VarValue(np.deg2rad(np.array(joint_angles, dtype=np.float64)), "double[]"),
+                    ["joint_pose"],
+                    persistence=variable_persistence["const"],
+                    doc="Saved joint pose",
+                ),
                 False,
                 None,
             )
