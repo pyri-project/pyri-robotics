@@ -77,7 +77,6 @@ class RoboticsJog_impl(object):
             print("Robot is not connected to RoboticsJog service yet!")
 
     def jog_joints(self, q_i, sign, speed_perc):
-        print("Jog Joints is called")
         robot = self.robot
         if robot is not None:
             try:
@@ -128,7 +127,6 @@ class RoboticsJog_impl(object):
             print(traceback.format_exc())
 
     def jog_joints_zeros(self):
-        print("Jog Joints Zeros is called")
         robot = self.robot
         if robot is not None:
             self.jog_joints_with_limits(np.zeros((self.num_joints,)), self.joint_vel_limits, True)
@@ -138,7 +136,6 @@ class RoboticsJog_impl(object):
             print("Robot is not connected to RoboticsJog service yet!")
 
     def jog_joints_to_angles(self, joint_position, speed_perc):
-        print("Jog Joints to Angles is called")
         # Similar to jog_joints_with_limits. But,
         # Moves the robot to the specified joint angles with max speed
         robot = self.robot
@@ -153,7 +150,6 @@ class RoboticsJog_impl(object):
 
     # For blockly
     def jog_joints_to_angles_relative(self, diff_joint_position, speed_perc):
-        print("Jog Joints to Angles relatively is called")
         robot = self.robot
         if robot is not None:
             # # get the current joint angles
@@ -169,7 +165,6 @@ class RoboticsJog_impl(object):
             print("Robot is not connected to RoboticsJog service yet!")
 
     def jog_joint_to_angle(self, joint, position, speed_perc):
-        print("Jog Joint to Angle is called")
         robot = self.robot
         if robot is not None:
             # # get the current joint angles
@@ -183,7 +178,6 @@ class RoboticsJog_impl(object):
             print("Robot is not connected to RoboticsJog service yet!")
 
     def jog_joints_to_angles2(self, joint_position, speed_perc):
-        print("Jog Joints to Angles2 (2 = with speed) is called")
         # Similar to jog_joints_with_limits. But,
         # Moves the robot to the specified joint angles with max speed percentage
         if self.robot is not None:
@@ -354,7 +348,6 @@ class RoboticsJog_impl(object):
     ## Cartesian jog mode support
 
     def jog_cartesian(self, vel, speed_perc, frame):
-        print("jog_cartesian is called")
 
         if self.robot is not None:
             vel2 = RRN.NamedArrayToArray(vel)[0]
@@ -414,8 +407,6 @@ class RoboticsJog_impl(object):
             print("Any solution could not found")
             qdot_star = np.zeros(self.num_joints)
 
-        print("qdot_star:")
-        print(qdot_star)
         # print("self.joint_vel_limits")
         # print(self.joint_vel_limits)
 
@@ -425,7 +416,6 @@ class RoboticsJog_impl(object):
         return q_dot
 
     def jog_joints_to_pose(self, pose, speed_perc):
-        print("Jog Joints to Pose is called")
         # Similar to jog_joints_with_limits. But,
         # Moves the robot to the specified joint angles with max speed
         robot = self.robot
