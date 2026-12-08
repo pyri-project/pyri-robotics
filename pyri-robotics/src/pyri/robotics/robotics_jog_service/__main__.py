@@ -506,27 +506,27 @@ class RoboticsJogService_impl:
             self._tools[tool_name] = tool
             return tool, "tech.pyri.robotics.jog.JogTool"
 
-    def _device_added(self, local_device_name):
+    def _device_added(self, nickname):
         pass
 
-    def _device_removed(self, local_device_name):
+    def _device_removed(self, nickname):
         with self._lock:
-            if local_device_name in self._jogs:
-                service_path = self._jogs[local_device_name].service_path
-                del self._jogs[local_device_name]
+            if nickname in self._jogs:
+                service_path = self._jogs[nickname].service_path
+                del self._jogs[nickname]
                 try:
                     self.ctx.ReleaseServicePath(service_path)
                 except:
                     pass
-            if local_device_name in self._tools:
-                service_path = self._tools[local_device_name].service_path
-                del self._tools[local_device_name]
+            if nickname in self._tools:
+                service_path = self._tools[nickname].service_path
+                del self._tools[nickname]
                 try:
                     self.ctx.ReleaseServicePath(service_path)
                 except:
                     pass
 
-            if local_device_name == "joystick":
+            if nickname == "joystick":
                 if self._joystick_sub is not None:
                     try:
                         self._joystick_sub.Close()
