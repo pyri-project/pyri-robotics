@@ -126,9 +126,8 @@ class RoboticsMotion_impl(object):
         return traj
 
     def movej(self, robot_local_device_name, q_final, speed_perc):
-
-        # Convert to radians
-        q_final = np.deg2rad(q_final)
+        # q_final is in radians
+        q_final = np.asarray(q_final, dtype=np.float64)
 
         robot = self.device_manager.get_device_client(robot_local_device_name)
         robot_info = robot.robot_info
@@ -330,7 +329,7 @@ class RoboticsMotion_impl(object):
         T_object = rox.Transform(rox.rot([0.0, 0.0, 1.0], object_theta), [object_x, object_y, 0.0])
 
         # The robot's reference pose in its own frame
-        T_reference_pose_r = rox.fwdkin(rox_robot, np.deg2rad(reference_pose.data))
+        T_reference_pose_r = rox.fwdkin(rox_robot, np.asarray(reference_pose.data, dtype=np.float64))
 
         # The robot's reference pose in world coordinates
         T_reference_pose = T_robot * T_reference_pose_r
@@ -370,7 +369,7 @@ class RoboticsMotion_impl(object):
         # print(f"q_grab: {q_grab}")
         # print()
 
-        final_seed = np.deg2rad(reference_pose.data)
+        final_seed = np.asarray(reference_pose.data, dtype=np.float64)
         traj_before = self._generate_movel_trajectory_tool_j_range(
             robot, rox_robot, q_current, T_grab_pose_before_r, speed_perc, final_seed
         )

@@ -6,7 +6,7 @@
 
 ![](figures/blocks/robot_movej.png)
 
-    robot_movej(joint_pos_degree, speed_perc, wait)
+    robot_movej(joint_position, speed_perc, wait)
 
 Move a robot in joint space with the specified speed percentage. A
 trapezoidal trajectory will be used for the move. If wait is `True`,
@@ -17,7 +17,8 @@ to synchronize completion of the operation.
 
 Parameters:
 
-* joint_pos_degree (array): The desired joint position in degrees
+* joint_position (array): The desired joint position in radians (use `geometry_degrees_to_radians()` to
+  convert from degrees)
 * speed_perc (float): The move speed percentage, must be between 1 and 100
 * wait (bool): True to block until completion, False to return immediately
 
@@ -53,7 +54,7 @@ by a planner routine, or other advanced function.
 
 Parameters:
 
-* joint_pos_degree (array): The desired joint position in degrees
+* joint_trajectory (JointTrajectory): The trajectory to execute
 * speed_perc (float): The move speed percentage, must be between 1 and 100
 * wait (bool): True to block until completion, False to return immediately
 
@@ -80,9 +81,10 @@ Return (Pose): The robot end pose in the requested frame
 
     robot_get_joint_position()
 
-Returns the joint position of the active robot, in degrees.
+Returns the joint position of the active robot, in radians (use `geometry_radians_to_degrees()` to convert
+to degrees).
 
-Return (array): The joint position in degrees
+Return (array): The joint position in radians
 
 ## robot_tool_gripper
 
@@ -122,7 +124,7 @@ to synchronize completion of the operation.
 Parameters:
 
 * object_pose (Pose): The pose of the object to grab. This pose must be flat on the table
-* grab_reference_pose (array): A reference pose joint array, in degrees
+* grab_reference_pose (array): A reference pose joint array, in radians
 * z_offset_before (float): Z offset before grab, in meters, relative to reference pose
 * z_offset_grab (float): Z offset of grab, in meters, relative to reference pose
 * speed_perc (float): The move speed percentage, must be between 1 and 100
@@ -156,7 +158,7 @@ This function is normally used to place on object grabbed using `robot_planar_gr
 Parameters:
 
 * target_pose (Pose): The pose of the target object position. This pose must be flat on the table
-* place_reference_pose (array): A reference pose joint array, in degrees
+* place_reference_pose (array): A reference pose joint array, in radians
 * z_offset_before (float): Z offset before place, in meters, relative to reference pose
 * z_offset_place (float): Z offset of place, in meters, relative to reference pose
 * speed_perc (float): The move speed percentage, must be between 1 and 100

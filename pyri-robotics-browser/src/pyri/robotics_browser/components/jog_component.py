@@ -524,7 +524,8 @@ class PyriJogComponent(PyriVue):
             selected_pose = self.load_joint_pose_selected
             var_storage = self.core.device_manager.get_device_subscription("variable_storage").GetDefaultClient()
             joint_pose = await var_storage.async_getf_variable_value("globals", selected_pose, None)
-            self.set_standby_joint_angles(list(joint_pose.data))
+            # Saved joint poses are in radians; the standby fields are in degrees
+            self.set_standby_joint_angles(list(np.rad2deg(joint_pose.data)))
 
         except:
             traceback.print_exc()
@@ -575,7 +576,8 @@ class PyriJogComponent(PyriVue):
                 "globals",
                 name,
                 "double[]",
-                RR.VarValue(np.array(joint_angles, dtype=np.float64), "double[]"),
+                # The standby fields are in degrees; joint poses are saved in radians
+                RR.VarValue(np.deg2rad(np.array(joint_angles, dtype=np.float64)), "double[]"),
                 ["joint_pose"],
                 {},
                 variable_persistence["const"],
