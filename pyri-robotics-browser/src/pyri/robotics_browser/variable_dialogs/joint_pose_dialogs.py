@@ -70,7 +70,7 @@ def _pose_fields(core, degrees_text):
             "name": "value",
             "label": "Joint angles (degrees)",
             "type": "textarea",  # Wraps the angles of a robot with many joints
-            "rows": 2,
+            "rows": 3,
             "value": degrees_text,
             "help": "One angle per joint, separated by commas or spaces",
         }
