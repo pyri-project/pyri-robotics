@@ -4,7 +4,7 @@ import importlib.resources
 import js
 import traceback
 from RobotRaconteur.Client import *
-from pyri.webui_browser import util
+from pyri.webui_browser import util, name_items, name_sources
 from pyri.webui_browser.util import to_js2
 from pyri.webui_browser.pyri_vue import (
     PyriVue,
@@ -558,7 +558,24 @@ class PyriJogComponent(PyriVue):
 
     @vue_method
     async def save_standby(self, evt):
-        name = await dialogs.prompt("Joint Pose Name")
+        try:
+            existing = await name_sources.global_items(self.core, tags=["kind:joint_pose"])
+        except Exception:
+            traceback.print_exc()
+            existing = []
+        name = await dialogs.select_name(
+            "Joint pose name (pick an existing pose to replace it)",
+            existing,
+            new_name_regex=name_items.NAME_REGEX,
+            new_name_hint=name_items.NAME_HINT,
+        )
+        if name is None:
+            return
+        overwrite = False
+        if name in {i["name"] for i in existing}:
+            if not await dialogs.confirm(f"Replace joint pose '{name}' with the standby position?"):
+                return
+            overwrite = True
         joint_angles = None
         try:
             joint_angles = self.current_edit_standby()
@@ -584,9 +601,10 @@ class PyriJogComponent(PyriVue):
                     persistence=variable_persistence["const"],
                     doc="Saved joint pose",
                 ),
-                False,
+                overwrite,
                 None,
             )
+            await self.refresh_joint_pose_options(None)
         except:
             traceback.print_exc()
             dialogs.alert(f"Save joint pose failed:\n\n{traceback.format_exc()}")

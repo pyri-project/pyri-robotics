@@ -4,9 +4,13 @@ from pyri.plugins.blockly import (
     PyriBlocklyCategory,
     add_blockly_block,
     add_blockly_category,
+    pick_field,
 )
 from . import sandbox_functions
 from typing import List, Dict, NamedTuple, TYPE_CHECKING
+
+_ROBOT_TYPE = "com.robotraconteur.robotics.robot.Robot"
+_TOOL_TYPE = "com.robotraconteur.robotics.tool.Tool"
 
 
 def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
@@ -127,7 +131,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "robot_planar_grab",
             "message0": "robot planar grab object using using reference %1 with speed %2 wait %3 %4 Z offset before grab %5 Z offset grab %6 object pose %7",
             "args0": [
-                {"type": "field_input", "name": "REFERENCE_POSE", "text": "reference_pose_global"},
+                pick_field("REFERENCE_POSE", "reference_pose_global", "global", tags=["kind:joint_pose"]),
                 {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_dummy", "align": "RIGHT"},
@@ -159,7 +163,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "robot_planar_place",
             "message0": "robot planar place object using using reference %1 with speed %2 wait %3 %4 Z offset before place %5 Z offset place %6 target pose %7",
             "args0": [
-                {"type": "field_input", "name": "REFERENCE_POSE", "text": "reference_pose_global"},
+                pick_field("REFERENCE_POSE", "reference_pose_global", "global", tags=["kind:joint_pose"]),
                 {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_dummy", "align": "RIGHT"},
@@ -190,7 +194,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blockly_json={
             "type": "robot_set_active_robot",
             "message0": "set active robot %1",
-            "args0": [{"type": "field_input", "name": "ROBOT_NAME", "text": "robot"}],
+            "args0": [pick_field("ROBOT_NAME", "robot", "device", device_types=[_ROBOT_TYPE])],
             "previousStatement": None,
             "nextStatement": None,
             "colour": 340,
@@ -206,7 +210,14 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blockly_json={
             "type": "robot_set_origin_calibration",
             "message0": "set robot origin calibration by name %1",
-            "args0": [{"type": "field_input", "name": "ROBOT_CALIBRATION_NAME", "text": "robot_origin_calibration"}],
+            "args0": [
+                pick_field(
+                    "ROBOT_CALIBRATION_NAME",
+                    "robot_origin_calibration",
+                    "global",
+                    tags=["kind:robot_origin_calibration"],
+                )
+            ],
             "previousStatement": None,
             "nextStatement": None,
             "colour": 340,
@@ -222,7 +233,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blockly_json={
             "type": "robot_set_active_tool",
             "message0": "set active tool %1",
-            "args0": [{"type": "field_input", "name": "TOOL_NAME", "text": "tool"}],
+            "args0": [pick_field("TOOL_NAME", "tool", "device", device_types=[_TOOL_TYPE])],
             "previousStatement": None,
             "nextStatement": None,
             "colour": 60,
