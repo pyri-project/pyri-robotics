@@ -18,6 +18,7 @@ classifiers = [
 
 dependencies = [
     'pyri-common',
+    'pyri-webui-browser',
 ]
 
 [project.urls]
@@ -29,6 +30,9 @@ pyri-robotics-browser   = "pyri.robotics_browser.panels.robotics_panels:get_webu
 
 [project.entry-points."pyri.plugins.webui_browser_component"]
 pyri-robotics-browser = "pyri.robotics_browser.components.robotics_components:get_webui_browser_component_factory"
+
+[project.entry-points."pyri.plugins.webui_browser_variable_dialog"]
+pyri-robotics-browser = "pyri.robotics_browser.variable_dialogs.joint_pose_dialogs:get_webui_browser_variable_dialog_factory"
 
 [build-system]
 build-backend = 'setuptools.build_meta'
