@@ -1,6 +1,6 @@
 # PyRI Robotics
 
-Optional PyRI packages for robots and tools: jogging, motion and the robotics blocks and functions. This repository is part of the PyRI Open Source Teach Pendant: see [pyri-core](https://github.com/pyri-project/pyri-core) for the project and its [documentation](https://github.com/pyri-project/pyri-core#documentation).
+Optional PyRI packages for robots and tools: jogging, motion and the robotics blocks and functions. This repository is part of the PyRI Robotics Programming Environment: see [pyri-core](https://github.com/pyri-project/pyri-core) for the project and its [documentation](https://github.com/pyri-project/pyri-core#documentation).
 
 | Folder | Package |
 |---|---|
