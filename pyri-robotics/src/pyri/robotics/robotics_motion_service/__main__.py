@@ -604,46 +604,65 @@ class TrajectoryMoveGenerator:
                 return ret
 
             elif self._state == self._ret_codes["moving"]:
-                traj_done = False
-                gen_ret = None
-                try:
-                    gen_ret = self.gen.Next()
-                except RR.StopIterationException:
-                    traj_done = True
+                gen = self.gen
+            else:
+                assert False, "Invalid move generator state"
 
-                ret = self._ret_type()
-                ret.planned_motion = self.trajectory
-                if gen_ret is not None:
-                    ret.current_waypoint = gen_ret.current_waypoint
-                    ret.trajectory_time = gen_ret.trajectory_time
-                else:
-                    ret.current_waypoint = 0
-                    ret.trajectory_time = 0
-                if not traj_done:
-                    ret.action_status = 2
-                    ret.move_state = self._ret_codes["moving"]
-                else:
-                    _wait_for_robot_stop(self.robot)
-                    self._closed = True
-                    ret.action_status = (3,)
-                    ret.move_state = self._ret_codes["move_complete"]
-                    self._state = self._ret_codes["move_complete"]
+        # Outside the lock: the robot answers Next as the trajectory goes on (the sim within 5 s), and Abort and Close
+        # need the lock to reach the robot at once
+        traj_done = False
+        gen_ret = None
+        try:
+            gen_ret = gen.Next()
+        except RR.StopIterationException:
+            traj_done = True
+        except Exception:
+            with self._lock:
+                if self._aborted:
+                    raise RR.OperationAbortedException("")
+                if self._closed:
+                    raise RR.StopIterationException("")
+            raise
 
-                return ret
+        if traj_done:
+            _wait_for_robot_stop(self.robot)
 
-            assert False, "Invalid move generator state"
+        with self._lock:
+            if self._aborted:
+                raise RR.OperationAbortedException("")
+            ret = self._ret_type()
+            ret.planned_motion = self.trajectory
+            if gen_ret is not None:
+                ret.current_waypoint = gen_ret.current_waypoint
+                ret.trajectory_time = gen_ret.trajectory_time
+            else:
+                ret.current_waypoint = 0
+                ret.trajectory_time = 0
+            if not traj_done:
+                ret.action_status = 2
+                ret.move_state = self._ret_codes["moving"]
+            else:
+                self._closed = True
+                ret.action_status = (3,)
+                ret.move_state = self._ret_codes["move_complete"]
+                self._state = self._ret_codes["move_complete"]
+
+            return ret
 
     def Close(self):
         with self._lock:
             self._closed = True
-            if self.gen:
-                self.gen.Close()
+            gen = self.gen
+        # Outside the lock, which Next may hold while it starts the trajectory
+        if gen:
+            gen.Close()
 
     def Abort(self):
         with self._lock:
             self._aborted = True
-            if self.gen:
-                self.gen.Abort()
+            gen = self.gen
+        if gen:
+            gen.Abort()
 
 
 class PickPlaceMotionGenerator:
@@ -672,17 +691,20 @@ class PickPlaceMotionGenerator:
 
     def Abort(self):
         with self._wait_next_cv:
-            if self._gen is not None:
-                self._gen.Abort()
             self._aborted = True
+            gen = self._gen
             self._wait_next_cv.notify_all()
+        # Outside the lock: aborting the trajectory answers its pending AsyncNext, whose handler takes the lock
+        if gen is not None:
+            gen.Abort()
 
     def Close(self):
         with self._wait_next_cv:
-            if self._gen is not None:
-                self._gen.Close()
             self._closed = True
+            gen = self._gen
             self._wait_next_cv.notify_all()
+        if gen is not None:
+            gen.Close()
 
     # def _run_jog_freespace(self, q_desired, max_velocity):
 
@@ -821,10 +843,10 @@ class PickPlaceMotionGenerator:
             time.sleep(0.005)
             self.robot.command_mode = self._command_modes["trajectory"]
 
-        self.gen = self.robot.execute_trajectory(traj)
+        self._gen = self.robot.execute_trajectory(traj)
 
     def _do_traj_next(self):
-        if self.gen is None:
+        if self._gen is None:
             return True
 
         def h(res, err):
@@ -834,9 +856,13 @@ class PickPlaceMotionGenerator:
                     self._gen_next_err = err
                 self._wait_next_cv.notify_all()
 
-        self.gen.AsyncNext(None, h)
+        self._gen.AsyncNext(None, h)
 
         while True:
+            if self._aborted:
+                raise RR.OperationAbortedException("")
+            if self._closed:
+                raise RR.StopIterationException("")
             if self._gen_next_done:
                 _wait_for_robot_stop(self.robot)
                 if self._gen_next_err:
