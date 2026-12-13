@@ -2,6 +2,7 @@ from pyri.webui_browser import dialogs
 from typing import List, Dict, Callable, Any
 import importlib.resources
 import js
+import sys
 import traceback
 from RobotRaconteur.Client import *
 from pyri.webui_browser import util, name_items, name_sources
@@ -262,6 +263,13 @@ class PyriJogComponent(PyriVue):
             traceback.print_exc()
             return None
 
+    def _show_error(self, what):
+        """Call in an except block: log the error and show it, so a refused jog (a joint limit, the robot not in jog
+        mode) isn't silent"""
+        traceback.print_exc()
+        e = sys.exc_info()[1]
+        dialogs.alert(f"{what} failed: {e}")
+
     def jog_joints(self, q_i, sign):
         # @burakaksoy RR-Client-WebBrowser-Robot.py:380
         self.core.create_task(self.async_jog_joints(q_i, sign))
@@ -279,7 +287,7 @@ class PyriJogComponent(PyriVue):
 
             # await plugin_jogJointSpace.async_stop_joints(None)
         except:
-            traceback.print_exc()
+            self._show_error("Jog")
 
     @vue_method
     def jog_decrement_mousedown(self, joint_index):
@@ -297,7 +305,7 @@ class PyriJogComponent(PyriVue):
                 return
             await jog.async_setf_jog_mode(None)
         except:
-            traceback.print_exc()
+            self._show_error("Set jog mode")
 
     @vue_method
     async def set_halt_mode(self, evt):
@@ -307,7 +315,7 @@ class PyriJogComponent(PyriVue):
                 return
             await jog.async_setf_halt_mode(None)
         except:
-            traceback.print_exc()
+            self._show_error("Set halt mode")
 
     @vue_method(vue_method_name="mousedown")
     def mousedown_evt(self, evt):
@@ -386,7 +394,7 @@ class PyriJogComponent(PyriVue):
 
             # await plugin_jogCartesianSpace.async_stop_joints(None)
         except:
-            traceback.print_exc()
+            self._show_error("Jog")
 
     def _cur_ZYX_angles(self):
         current_robot = self.current_robot
@@ -456,7 +464,7 @@ class PyriJogComponent(PyriVue):
             speed_perc = float(self.selected_jog_speed)
             await jog.async_jog_joints_to_angles(target_angles, speed_perc, None)
         except:
-            traceback.print_exc()
+            self._show_error("Move to standby")
 
     def get_target_joint_angles(self):
         try:
@@ -652,7 +660,7 @@ class PyriJogComponent(PyriVue):
             tool = await self.get_tool()
             await tool.async_open(None)
         except:
-            traceback.print_exc()
+            self._show_error("Tool open")
 
     @vue_method
     async def tool_close(self, *args):
@@ -660,7 +668,7 @@ class PyriJogComponent(PyriVue):
             tool = await self.get_tool()
             await tool.async_close(None)
         except:
-            traceback.print_exc()
+            self._show_error("Tool close")
 
     @vue_method
     async def selected_joystick_enable_changed(self, e):
@@ -670,7 +678,7 @@ class PyriJogComponent(PyriVue):
                 await jog.async_disable_jog_joints_joystick(None)
                 return
             if e == "group1":
-                group = (0,)
+                group = 0
             elif e == "group2":
                 group = 1
             elif e == "cartesian":
@@ -692,7 +700,7 @@ class PyriJogComponent(PyriVue):
             # await plugin_jogJointSpace.async_stop_joints(None)
         except:
             self.selected_joystick_enable = "disable"
-            traceback.print_exc()
+            self._show_error("Joystick jog")
 
     @vue_method
     def current_robot_changed(self, e):

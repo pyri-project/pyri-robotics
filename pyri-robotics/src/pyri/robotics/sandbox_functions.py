@@ -203,9 +203,10 @@ def robot_get_end_pose(frame):
     rox_robot = robot_util.robot_info_to_rox_robot(robot.robot_info, 0)
     T1 = rox.fwdkin(rox_robot, robot_state.joint_position)
 
-    if frame == "ROBOT":
+    frame_name = str(frame).lower()
+    if frame_name == "robot":
         return geom_util.rox_transform_to_pose(T1)
-    elif frame == "WORLD":
+    elif frame_name == "world":
         var_storage = device_manager.get_device_client("variable_storage")
         # TODO: don't hard code robot origin
         robot_origin_pose = var_storage.getf_variable_value("globals", _get_robot_origin_calibration()).data
@@ -213,7 +214,7 @@ def robot_get_end_pose(frame):
         T2 = T_rob * T1
         return geom_util.rox_transform_to_pose(T2)
     else:
-        assert False, "Invalid frame"
+        raise ValueError(f'Unknown frame "{frame}": use "robot" or "world"')
 
 
 def robot_tool_gripper(state):
@@ -230,10 +231,10 @@ def robot_tool_gripper(state):
     device_manager = PyriSandboxContext.device_manager
     jog_service = device_manager.get_device_client("robotics_jog", 1)
     tool = jog_service.get_tool(tool_name)
-    if bool(int(state)):
-        tool.open()
-    else:
-        tool.close()
+    call = tool.open if bool(int(state)) else tool.close
+    # An action of the tool: not while another action of the tool runs, and its failure is handled as a device
+    # action's. A Robot Raconteur call can't be cancelled, so stopping the procedure waits for it to return.
+    PyriSandboxContext.action_runner.run_call(tool_name, call, wait=True)
 
 
 def robot_planar_grab(object_pose, grab_reference_pose, z_offset_before, z_offset_grab, speed_perc, wait):

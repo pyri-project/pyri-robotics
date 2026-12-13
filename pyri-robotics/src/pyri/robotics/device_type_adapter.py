@@ -83,7 +83,7 @@ class PyriRoboticsTypeAdapterPluginFactory(PyriDeviceTypeAdapterPluginFactory):
 
         if robotraconteur_type == "com.robotraconteur.robotics.robot.Robot":
             return Robot_TypeAdapter(client_subscription, node)
-        assert False, "Invalid robotraconteur_type device type adapter requested"
+        raise ValueError(f"The robotics plugin has no device type adapter for {robotraconteur_type}")
 
 
 def get_device_type_adapter_factory():
