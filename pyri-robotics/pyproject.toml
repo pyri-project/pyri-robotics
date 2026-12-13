@@ -50,6 +50,9 @@ pyri-robotics-sandbox-functions = "pyri.robotics.sandbox_functions:get_sandbox_f
 [project.entry-points."pyri.plugins.variable_tags"]
 pyri-robotics-variable-tags = "pyri.robotics.variable_tags:get_variable_tags_factory"
 
+[project.entry-points."pyri.plugins.mcp_tools"]
+pyri-robotics-mcp-tools = "pyri.robotics.mcp_tools:get_mcp_tools_factory"
+
 [project.entry-points."pyri.plugins.blockly"]
 pyri-robotics-plugin-blockly = "pyri.robotics.blockly:get_blockly_factory"
 
