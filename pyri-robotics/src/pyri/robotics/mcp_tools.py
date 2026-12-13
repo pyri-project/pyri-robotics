@@ -158,14 +158,60 @@ def _start_jog(ctx: McpToolContext, robot: str, speed: float):
     return client, jog
 
 
+# A jog has arrived when every joint is this close to the target (radians)
+_JOG_ARRIVED = np.deg2rad(0.1)
+# A jog that moves less than this (radians) in _JOG_STALL_TIME seconds, short of the target, was stopped elsewhere
+_JOG_STALL = np.deg2rad(0.002)
+_JOG_STALL_TIME = 1.0
+_JOG_POLL = 0.05
+
+
+def _joint_vel_limits(client) -> np.ndarray:
+    from RobotRaconteurCompanion.Util.RobotUtil import RobotUtil
+
+    rox_robot = RobotUtil(client_obj=client).robot_info_to_rox_robot(client.robot_info, 0)
+    return np.asarray(rox_robot.joint_vel_limit, dtype=np.float64)
+
+
 def _jog_action(client, jog, robot, joint_position_rad, speed) -> McpBackgroundAction:
+    """Jog to joint_position_rad in the background. The jog service's jog_joints_to_angles blocks until the robot
+    arrives, and a Robot Raconteur request times out after 15 s, so the jog is started without waiting and the robot
+    state is followed here: it ends when the robot arrives, is stopped (stop()), or stops short of the target
+    (robotics.stop_jog, the WebUI)."""
+    import threading
+    import time
+
+    import RobotRaconteur as RR
+
     q = np.asarray(joint_position_rad, dtype=np.float64)
+    stopping = threading.Event()
+
+    def position():
+        state, _ = client.robot_state.PeekInValue()
+        return np.asarray(state.joint_position, dtype=np.float64)
 
     def run():
-        jog.jog_joints_to_angles(q, float(speed))
-        return _jog_state(client, robot)
+        max_velocity = float(speed) * 0.01 * _joint_vel_limits(client)
+        jog.jog_joints_with_limits(q, max_velocity, False)
+        last = position()
+        last_t = time.monotonic()
+        while True:
+            if stopping.wait(_JOG_POLL):
+                raise RR.OperationAbortedException("The jog was stopped")
+            now = position()
+            if np.all(np.abs(now[: len(q)] - q[: len(now)]) <= _JOG_ARRIVED):
+                return _jog_state(client, robot)
+            t = time.monotonic()
+            if np.any(np.abs(now - last) > _JOG_STALL):
+                last, last_t = now, t
+            elif t - last_t > _JOG_STALL_TIME:
+                raise RR.OperationAbortedException("The jog stopped before the target (stopped elsewhere)")
 
-    return McpBackgroundAction(run, jog.stop_joints, lambda: _jog_state(client, robot))
+    def stop():
+        stopping.set()
+        jog.stop_joints()
+
+    return McpBackgroundAction(run, stop, lambda: _jog_state(client, robot))
 
 
 def jog_to_joints(

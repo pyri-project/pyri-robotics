@@ -79,14 +79,17 @@ class _Jog:
     def __init__(self, robot):
         self.robot = robot
         self.calls = []
+        # The robot doesn't move (stopped elsewhere)
+        self.hold = False
 
     def setf_jog_mode(self):
         self.calls.append("jog_mode")
         self.robot.robot_state.value.command_mode = 1
 
-    def jog_joints_to_angles(self, q, speed):
-        self.calls.append(("to", np.rad2deg(q).round(3).tolist(), speed))
-        self.robot.robot_state.value.joint_position = np.array(q)
+    def jog_joints_with_limits(self, q, max_velocity, wait):
+        self.calls.append(("to", np.rad2deg(q).round(3).tolist(), np.round(max_velocity, 3).tolist(), wait))
+        if not self.hold:
+            self.robot.robot_state.value.joint_position = np.array(q)
 
     def stop_joints(self):
         self.calls.append("stop")
@@ -116,9 +119,12 @@ class _Ctx:
         return {"robot": self.robot, "robotics_jog": _JogService(self.jog)}[nickname]
 
 
-def test_jog_subtools():
+def test_jog_subtools(monkeypatch):
     from pyri.plugins.mcp_tools import McpBackgroundAction
     from pyri.robotics import mcp_tools
+
+    monkeypatch.setattr(mcp_tools, "_joint_vel_limits", lambda client: np.array([1.0, 2.0, 3.0]))
+    monkeypatch.setattr(mcp_tools, "_JOG_STALL_TIME", 0.2)
 
     ctx = _Ctx()
     a = mcp_tools.jog_to_joints(ctx, [1, 2, 3], 20)
@@ -126,7 +132,7 @@ def test_jog_subtools():
     # Jog mode before the move
     assert ctx.jog.calls == ["jog_mode"]
     result = a.run()
-    assert ctx.jog.calls[1] == ("to", [1.0, 2.0, 3.0], 20.0)
+    assert ctx.jog.calls[1] == ("to", [1.0, 2.0, 3.0], [0.2, 0.4, 0.6], False)
     np.testing.assert_allclose(result["joint_position_deg"], [1, 2, 3])
     np.testing.assert_allclose(a.progress()["joint_position_deg"], [1, 2, 3])
     a.stop()
@@ -135,10 +141,7 @@ def test_jog_subtools():
     ctx = _Ctx()
     mcp_tools.jog_joint(ctx, 2, 5, relative=True).run()
     mcp_tools.jog_joint(ctx, 3, -40).run()
-    assert [c for c in ctx.jog.calls if c[0] == "to"] == [
-        ("to", [10.0, 25.0, 30.0], 10.0),
-        ("to", [10.0, 25.0, -40.0], 10.0),
-    ]
+    assert [c[1] for c in ctx.jog.calls if c[0] == "to"] == [[10.0, 25.0, 30.0], [10.0, 25.0, -40.0]]
     with pytest.raises(ValueError, match="Joint 4 doesn't exist"):
         mcp_tools.jog_joint(ctx, 4, 0)
 
@@ -146,6 +149,21 @@ def test_jog_subtools():
         mcp_tools.jog_to_joints(ctx, [0, 0, 0], 30)
     with pytest.raises(ValueError, match="between 1 and 100"):
         mcp_tools.jog_to_joints(_Ctx(max_jog_speed=100), [0, 0, 0], 0)
+
+    # Stopped here, or stopped elsewhere (the robot stops short of the target)
+    import threading
+
+    import RobotRaconteur as RR
+
+    ctx = _Ctx()
+    ctx.jog.hold = True
+    a = mcp_tools.jog_to_joints(ctx, [0, 0, 0])
+    threading.Timer(0.1, a.stop).start()
+    with pytest.raises(RR.OperationAbortedException, match="The jog was stopped"):
+        a.run()
+    assert ctx.jog.calls[-1] == "stop"
+    with pytest.raises(RR.OperationAbortedException, match="stopped before the target"):
+        mcp_tools.jog_to_joints(ctx, [0, 0, 0]).run()
 
     # stop_jog: only in jog mode
     ctx = _Ctx()
