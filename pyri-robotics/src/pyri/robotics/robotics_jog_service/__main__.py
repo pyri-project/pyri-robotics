@@ -24,6 +24,17 @@ from ..util import invkin
 from pyri.util.service_setup import PyriServiceNodeSetup
 
 
+def _check_speed(speed_perc):
+    """The speed percentage, as a float. Raises InvalidArgumentException if it isn't between 1 and 100."""
+    try:
+        s = float(speed_perc)
+    except (TypeError, ValueError):
+        raise RR.InvalidArgumentException(f"The speed percentage must be a number, not {speed_perc!r}")
+    if not np.isfinite(s) or s < 1.0 or s > 100.0:
+        raise RR.InvalidArgumentException(f"The speed percentage must be between 1 and 100, not {speed_perc!r}")
+    return s
+
+
 class RoboticsJog_impl(object):
     def __init__(self, parent, robot_sub):
         self.robot_sub = robot_sub
@@ -65,133 +76,107 @@ class RoboticsJog_impl(object):
             return None
         return r
 
-    def stop_joints(self):
-        print("stop_joints is called")
+    def _connected_robot(self):
+        """The robot client, with the robot's details loaded. Raises InvalidOperationException if the robot isn't
+        connected."""
         robot = self.robot
-        if robot is not None:
-            # Jogging sends joint velocities with a timeout (robot.jog_joint) in jog mode: stop with a zero velocity,
-            # staying in jog mode so jogging can continue
-            robot.jog_joint(np.zeros((self.num_joints,)), 0.2, False)
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        if robot is None:
+            raise RR.InvalidOperationException("The robot is not connected to the jog service")
+        if self.robot_rox is None:
+            self.assign_robot_details(robot)
+        return robot
+
+    def stop_joints(self):
+        robot = self._connected_robot()
+        # Jogging sends joint velocities with a timeout (robot.jog_joint) in jog mode: stop with a zero velocity,
+        # staying in jog mode so jogging can continue
+        robot.jog_joint(np.zeros((self.num_joints,)), 0.2, False)
 
     def jog_joints(self, q_i, sign, speed_perc):
-        robot = self.robot
-        if robot is not None:
-            try:
-                self.get_current_joint_positions()
+        robot = self._connected_robot()
+        speed_perc = _check_speed(speed_perc)
+        if q_i < 1 or q_i > self.num_joints:
+            raise RR.InvalidArgumentException(f"Joint {q_i} doesn't exist: the robot has joints 1 to {self.num_joints}")
+        joint_vel = np.zeros((self.num_joints,))
+        joint_vel[q_i - 1] = np.sign(sign) * self.joint_vel_limits[q_i - 1] * 0.25
+        robot.jog_joint(speed_perc * 0.01 * joint_vel, 0.2, False)
 
-                if self.num_joints < q_i:
-                    print("Currently Controlled Robot only have " + str(self.num_joints) + " joints..")
-                else:
-                    joint_vel = np.zeros((self.num_joints,))
-                    joint_vel[q_i - 1] = sign * self.joint_vel_limits[q_i - 1] * 0.25
-
-                    self.jog_joints_with_limits2(float(speed_perc) * 0.01 * joint_vel, 0.2, False)
-            except:
-                # print("Specified joints might be out of range222")
-                import traceback
-
-                print(traceback.format_exc())
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+    def _check_joint_position(self, joint_position):
+        joint_position = np.asarray(joint_position, dtype=np.float64).flatten()
+        if len(joint_position) < self.num_joints:
+            raise RR.InvalidArgumentException(
+                f"The joint position has {len(joint_position)} values, but the robot has {self.num_joints} joints"
+            )
+        # Extra values are ignored
+        joint_position = joint_position[: self.num_joints]
+        if not np.all(np.isfinite(joint_position)):
+            raise RR.InvalidArgumentException(
+                f"The joint position has values that aren't finite numbers: {joint_position.tolist()}"
+            )
+        for i in range(self.num_joints):
+            lower = self.joint_lower_limits[i]
+            upper = self.joint_upper_limits[i]
+            # A joint whose limits are both 0 (or otherwise empty) has no limits given
+            if not lower < upper:
+                continue
+            if not lower <= joint_position[i] <= upper:
+                raise RR.InvalidArgumentException(
+                    f"The joint position is outside the limits of joint {i + 1}: {joint_position[i]:.4f} rad "
+                    f"({np.rad2deg(joint_position[i]):.1f} deg) is not between {lower:.4f} and {upper:.4f} rad "
+                    f"({np.rad2deg(lower):.1f} and {np.rad2deg(upper):.1f} deg)"
+                )
+        return joint_position
 
     def jog_joints_with_limits(self, joint_position, max_velocity, wait=True):
-        if not (joint_position < self.joint_upper_limits).all() or not (joint_position > self.joint_lower_limits).all():
-            print("Specified joints might be out of range")
-        else:
-            try:
-                # Trim joint positions according to number of joints
-                joint_position = joint_position[: self.num_joints]
-                # self.robot.jog_joint(joint_position, max_velocity, relative, wait)
-                self.robot.jog_freespace(joint_position, max_velocity, wait)
-            except:
-                # print("Specified joints might be out of range222")
-                import traceback
-
-                print(traceback.format_exc())
-
-    # TODO: Remove this function
-    def jog_joints_with_limits2(self, joint_velocity, timeout, wait=True):
-        try:
-            # Trim joint positions according to number of joints
-            joint_velocity = joint_velocity[: self.num_joints]
-            # self.robot.jog_joint(joint_position, max_velocity, relative, wait)
-            self.robot.jog_joint(joint_velocity, timeout, wait)
-        except:
-            # print("Specified joints might be out of range222")
-            import traceback
-
-            print(traceback.format_exc())
+        robot = self._connected_robot()
+        joint_position = self._check_joint_position(joint_position)
+        robot.jog_freespace(joint_position, max_velocity, wait)
 
     def jog_joints_zeros(self):
-        robot = self.robot
-        if robot is not None:
-            self.jog_joints_with_limits(np.zeros((self.num_joints,)), self.joint_vel_limits, True)
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        self._connected_robot()
+        self.jog_joints_with_limits(np.zeros((self.num_joints,)), self.joint_vel_limits, True)
 
     def jog_joints_to_angles(self, joint_position, speed_perc):
-        # Similar to jog_joints_with_limits. But,
-        # Moves the robot to the specified joint angles with max speed
-        robot = self.robot
-        if robot is not None:
-            self.jog_joints_with_limits(
-                joint_position[: self.num_joints], float(speed_perc) * 0.01 * self.joint_vel_limits, True
-            )
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        # Moves the robot to the joint angles, at the speed percentage of the joint velocity limits
+        self._connected_robot()
+        speed_perc = _check_speed(speed_perc)
+        self.jog_joints_with_limits(joint_position, speed_perc * 0.01 * self.joint_vel_limits, True)
 
     # For blockly
     def jog_joints_to_angles_relative(self, diff_joint_position, speed_perc):
-        robot = self.robot
-        if robot is not None:
-            # # get the current joint angles
-            cur_q = self.get_current_joint_positions()
-            diff_joint_position = diff_joint_position[: self.num_joints]
-
-            self.jog_joints_with_limits(
-                (diff_joint_position + cur_q), float(speed_perc) * 0.01 * self.joint_vel_limits, True
+        self._connected_robot()
+        speed_perc = _check_speed(speed_perc)
+        cur_q = self.get_current_joint_positions()
+        diff_joint_position = np.asarray(diff_joint_position, dtype=np.float64).flatten()
+        if len(diff_joint_position) < self.num_joints:
+            raise RR.InvalidArgumentException(
+                f"The joint position change has {len(diff_joint_position)} values, but the robot has "
+                f"{self.num_joints} joints"
             )
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        diff_joint_position = diff_joint_position[: self.num_joints]
+        self.jog_joints_with_limits(diff_joint_position + cur_q, speed_perc * 0.01 * self.joint_vel_limits, True)
 
     def jog_joint_to_angle(self, joint, position, speed_perc):
-        robot = self.robot
-        if robot is not None:
-            # # get the current joint angles
-            cur_q = self.get_current_joint_positions()
-            cur_q[joint] = position
-
-            self.jog_joints_with_limits(cur_q, float(speed_perc) * 0.01 * self.joint_vel_limits, True)
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        self._connected_robot()
+        speed_perc = _check_speed(speed_perc)
+        if joint < 0 or joint >= self.num_joints:
+            raise RR.InvalidArgumentException(
+                f"Joint index {joint} doesn't exist: the robot has joints 0 to {self.num_joints - 1}"
+            )
+        cur_q = np.array(self.get_current_joint_positions(), dtype=np.float64)
+        cur_q[joint] = position
+        self.jog_joints_with_limits(cur_q, speed_perc * 0.01 * self.joint_vel_limits, True)
 
     def jog_joints_to_angles2(self, joint_position, speed_perc):
-        # Similar to jog_joints_with_limits. But,
-        # Moves the robot to the specified joint angles with max speed percentage
-        if self.robot is not None:
-            self.jog_joints_with_limits(
-                joint_position[: self.num_joints], float(speed_perc) * 0.01 * self.joint_vel_limits, True
-            )
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        self.jog_joints_to_angles(joint_position, speed_perc)
 
     def enable_jog_joints_joystick(self, group, speed_perc):
-        assert group == 0 or group == 1, "Group must be 0 or 1"
-        assert self.num_joints == 6 or self.num_joints == 7, "Jog joystick only available for 6 or 7 axis robots"
+        self._connected_robot()
+        if group != 0 and group != 1:
+            raise RR.InvalidArgumentException(f"The joystick joint group must be 0 or 1, not {group}")
+        if self.num_joints != 6 and self.num_joints != 7:
+            raise RR.InvalidOperationException("Joystick jogging is only available for 6 or 7 axis robots")
+        speed_perc = _check_speed(speed_perc)
         with self._lock:
             self.jog_joints_joystick_group = group
             self.jog_joints_joystick_speed_perc = float(speed_perc)
@@ -203,7 +188,9 @@ class RoboticsJog_impl(object):
             self.jog_joints_joystick_group = -1
 
     def enable_jog_cartesian_joystick(self, speed_perc, frame):
-        assert frame == "robot", "Only robot frame currently supported"
+        if frame != "robot":
+            raise RR.InvalidArgumentException(f'Unknown frame "{frame}": only "robot" is supported')
+        speed_perc = _check_speed(speed_perc)
         with self._lock:
             self.jog_cartesian_joystick_frame = frame
             self.jog_cartesian_joystick_speed_perc = float(speed_perc)
@@ -274,7 +261,7 @@ class RoboticsJog_impl(object):
                 jog_command = (
                     0.01 * self.jog_joints_joystick_speed_perc * np.multiply(jog_command, self.joint_vel_limits) * 0.25
                 )
-                self.jog_joints_with_limits2(jog_command, 0.2, False)
+                self.robot.jog_joint(jog_command, 0.2, False)
             elif frame is not None:
                 if frame == "robot":
                     R_axis = joy_vals[3:6] * np.deg2rad(45)
@@ -285,7 +272,11 @@ class RoboticsJog_impl(object):
                     P_axis = R_spacemouse @ P_axis
 
                     # TODO: Rotate frame about X 180 degrees
-                    qdot = self.update_qdot2(R_axis, P_axis, self.jog_cartesian_joystick_speed_perc)
+                    try:
+                        qdot = self.update_qdot2(R_axis, P_axis, self.jog_cartesian_joystick_speed_perc)
+                    except RR.OperationFailedException:
+                        # No solution in this pose: hold still. The joystick sends again in 50 ms.
+                        qdot = np.zeros((self.num_joints,))
                     self.robot.jog_joint(qdot, 0.2, False)
         except:
             traceback.print_exc()
@@ -329,42 +320,37 @@ class RoboticsJog_impl(object):
 
             self.robot_rox = self.robot_util.robot_info_to_rox_robot(self.robot_info, 0)
         else:
-            # Give an error message to show that the robot is not connected
-            print("Assign robot details failed. Robot is not connected to RoboticsJog service yet!")
+            # Loaded when the robot connects
+            pass
 
     def get_current_joint_positions(self):
-        cur_robot_state = self.robot.robot_state.PeekInValue()
+        cur_robot_state = self._connected_robot().robot_state.PeekInValue()
         cur_q = cur_robot_state[0].joint_position
         return cur_q  # in radian ndarray
 
     def setf_halt_mode(self):
-        self.robot.command_mode = self.halt_mode
+        robot = self._connected_robot()
+        robot.command_mode = self.halt_mode
 
     def setf_jog_mode(self):
-        self.robot.command_mode = self.halt_mode
+        robot = self._connected_robot()
+        robot.command_mode = self.halt_mode
         time.sleep(0.1)
-        self.robot.command_mode = self.jog_mode
+        robot.command_mode = self.jog_mode
 
     ## Cartesian jog mode support
 
     def jog_cartesian(self, vel, speed_perc, frame):
-
-        if self.robot is not None:
-            vel2 = RRN.NamedArrayToArray(vel)[0]
-            R_axis = vel2[0:3] * np.deg2rad(45)
-            P_axis = vel2[3:6] * 0.254
-            ## Jog the robot in cartesian space
-            try:
-                # calculate the required joint speeds (q_dot)
-                qdot = self.update_qdot2(R_axis, P_axis, speed_perc)
-
-                self.robot.jog_joint(qdot, 0.2, False)
-            except:
-                traceback.print_exc()
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to JogCartesianSpace service yet!")
+        robot = self._connected_robot()
+        speed_perc = _check_speed(speed_perc)
+        if frame != "robot":
+            raise RR.InvalidArgumentException(f'Unknown frame "{frame}": only "robot" is supported')
+        vel2 = RRN.NamedArrayToArray(vel)[0]
+        R_axis = vel2[0:3] * np.deg2rad(45)
+        P_axis = vel2[3:6] * 0.254
+        # The joint velocities (q_dot) that give the cartesian velocity
+        qdot = self.update_qdot2(R_axis, P_axis, speed_perc)
+        robot.jog_joint(qdot, 0.2, False)
 
     def update_qdot2(self, R_axis, P_axis, speed_perc):  # inverse velocity kinematics that uses LSQ Linear solver
 
@@ -404,8 +390,7 @@ class RoboticsJog_impl(object):
         if res.success:
             qdot_star = res.x
         else:
-            print("Any solution could not found")
-            qdot_star = np.zeros(self.num_joints)
+            raise RR.OperationFailedException("No joint velocities give that cartesian velocity in this pose")
 
         # print("self.joint_vel_limits")
         # print(self.joint_vel_limits)
@@ -416,24 +401,20 @@ class RoboticsJog_impl(object):
         return q_dot
 
     def jog_joints_to_pose(self, pose, speed_perc):
-        # Similar to jog_joints_with_limits. But,
-        # Moves the robot to the specified joint angles with max speed
-        robot = self.robot
-        if robot is not None:
-            robot_state, _ = self.robot.robot_state.PeekInValue()
-            q_current = robot_state.joint_position
+        # Moves the robot to the pose, at the speed percentage of the joint velocity limits
+        robot = self._connected_robot()
+        speed_perc = _check_speed(speed_perc)
+        robot_state, _ = robot.robot_state.PeekInValue()
+        q_current = robot_state.joint_position
 
-            geom_util = GeometryUtil(client_obj=robot)
-            T_des = geom_util.pose_to_rox_transform(pose)
+        geom_util = GeometryUtil(client_obj=robot)
+        T_des = geom_util.pose_to_rox_transform(pose)
 
-            q_des, res = invkin.update_ik_info3(self.robot_rox, T_des, q_current)
-            assert res, "Inverse kinematics failed"
+        q_des, res = invkin.update_ik_info3(self.robot_rox, T_des, q_current)
+        if not res:
+            raise RR.OperationFailedException("Inverse kinematics failed: the robot can't reach the pose")
 
-            self.jog_joints_with_limits(q_des, float(speed_perc) * 0.01 * self.joint_vel_limits, True)
-
-        else:
-            # Give an error message to show that the robot is not connected
-            print("Robot is not connected to RoboticsJog service yet!")
+        self.jog_joints_with_limits(q_des, speed_perc * 0.01 * self.joint_vel_limits, True)
 
 
 class JogTool_impl:

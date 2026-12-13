@@ -26,6 +26,54 @@ from pyri.util.service_setup import PyriServiceNodeSetup
 import math
 
 
+class InverseKinematicsError(RR.OperationFailedException):
+    """Inverse kinematics found no joint position for a pose on the path"""
+
+
+def _check_speed(speed_perc):
+    """The speed percentage, as a float. Raises InvalidArgumentException if it isn't between 1 and 100."""
+    try:
+        s = float(speed_perc)
+    except (TypeError, ValueError):
+        raise RR.InvalidArgumentException(f"The speed percentage must be a number, not {speed_perc!r}")
+    if not np.isfinite(s) or s < 1.0 or s > 100.0:
+        raise RR.InvalidArgumentException(f"The speed percentage must be between 1 and 100, not {speed_perc!r}")
+    return s
+
+
+def _check_joint_position(rox_robot, q, what="The joint position", error=RR.InvalidArgumentException):
+    """q as a float array. Raises error (InvalidArgumentException by default) if it doesn't have one finite value for
+    each joint, within the joint limits."""
+    q = np.asarray(q, dtype=np.float64).flatten()
+    dof = len(rox_robot.joint_type)
+    if len(q) != dof:
+        raise error(f"{what} has {len(q)} values, but the robot has {dof} joints")
+    if not np.all(np.isfinite(q)):
+        raise error(f"{what} has values that aren't finite numbers: {q.tolist()}")
+    lower = np.asarray(rox_robot.joint_lower_limit, dtype=np.float64)
+    upper = np.asarray(rox_robot.joint_upper_limit, dtype=np.float64)
+    # A little tolerance: positions read from the robot can be a hair outside its limits
+    tol = 1e-6
+    for i in range(dof):
+        # A joint whose limits are both 0 (or otherwise empty) has no limits given
+        if not lower[i] < upper[i]:
+            continue
+        if q[i] < lower[i] - tol or q[i] > upper[i] + tol:
+            raise error(
+                f"{what} is outside the limits of joint {i + 1}: {q[i]:.4f} rad ({np.rad2deg(q[i]):.1f} deg) is not "
+                f"between {lower[i]:.4f} and {upper[i]:.4f} rad ({np.rad2deg(lower[i]):.1f} and "
+                f"{np.rad2deg(upper[i]):.1f} deg)"
+            )
+    return q
+
+
+def _planning_failed():
+    return RR.OperationFailedException(
+        "Could not plan the motion: the trajectory planner found no trajectory within the joint velocity and "
+        "acceleration limits"
+    )
+
+
 class RoboticsMotion_impl(object):
     def __init__(self, device_manager, device_info=None, node: RR.RobotRaconteurNode = None):
         if node is None:
@@ -63,6 +111,8 @@ class RoboticsMotion_impl(object):
 
     def _generate_movej_trajectory(self, robot_client, rox_robot, q_initial, q_final, speed_perc):
         traj = self._generate_movej_trajectory2(robot_client, rox_robot, q_initial, q_final, speed_perc, None)
+        if traj is None:
+            raise _planning_failed()
 
         t_diff = []
         for i in range(len(traj.waypoints) - 1):
@@ -74,6 +124,8 @@ class RoboticsMotion_impl(object):
 
         N_samples = int(np.ceil(max_tdiff * 20)) * len(traj.waypoints)
         traj = self._generate_movej_trajectory2(robot_client, rox_robot, q_initial, q_final, speed_perc, N_samples)
+        if traj is None:
+            raise _planning_failed()
         return traj
 
     def _generate_movej_trajectory2(self, robot_client, rox_robot, q_initial, q_final, speed_perc, N_samples):
@@ -106,7 +158,7 @@ class RoboticsMotion_impl(object):
         jnt_traj = instance.compute_trajectory()
 
         if jnt_traj is None:
-            return None
+            raise _planning_failed()
 
         ts_sample = np.linspace(0, jnt_traj.duration, N_samples)
         qs_sample = jnt_traj(ts_sample)
@@ -127,19 +179,22 @@ class RoboticsMotion_impl(object):
 
     def movej(self, robot_nickname, q_final, speed_perc):
         # q_final is in radians
-        q_final = np.asarray(q_final, dtype=np.float64)
+        speed_perc = _check_speed(speed_perc)
 
         robot = self.device_manager.get_device_client(robot_nickname)
         robot_info = robot.robot_info
         rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
+        q_final = _check_joint_position(rox_robot, q_final, "The target joint position")
 
         robot_state = robot.robot_state.PeekInValue()[0]
 
-        q_initial = robot_state.joint_position
+        q_initial = np.asarray(robot_state.joint_position, dtype=np.float64)
+
+        if np.max(np.abs(q_final - q_initial)) < 1e-6:
+            # Already there
+            return EmptyGenerator()
 
         traj = self._generate_movej_trajectory(robot, rox_robot, q_initial, q_final, speed_perc)
-        if traj is None:
-            return EmptyGenerator()
 
         return TrajectoryMoveGenerator(robot, rox_robot, traj, self._node)
 
@@ -152,9 +207,11 @@ class RoboticsMotion_impl(object):
 
         dof = len(rox_robot.joint_type)
 
-        if isinstance(initial_q_or_T, rox.Robot):
+        if isinstance(initial_q_or_T, rox.Transform):
             T_initial = initial_q_or_T
-            q_initial = invkin.update_ik_info3(rox_robot, initial_q_or_T, np.random.randn((dof,)))
+            q_initial, res = invkin.update_ik_info3(rox_robot, initial_q_or_T, np.random.randn(dof))
+            if not res:
+                raise InverseKinematicsError("Inverse kinematics failed for the start pose")
         else:
             q_initial = initial_q_or_T
             T_initial = rox.fwdkin(rox_robot, q_initial)
@@ -162,9 +219,6 @@ class RoboticsMotion_impl(object):
         p_diff = T_final.p - T_initial.p
         R_diff = np.transpose(T_initial.R) @ T_final.R
         k, theta = rox.R2rot(R_diff)
-
-        N_samples_translate = np.linalg.norm(p_diff) * 100.0
-        N_samples_rot = np.abs(theta) * 0.25 * 180 / np.pi
 
         N_samples_translate = np.linalg.norm(p_diff) * 100.0
         N_samples_rot = np.abs(theta) * 0.2 * 180 / np.pi
@@ -177,7 +231,8 @@ class RoboticsMotion_impl(object):
             q_final, res = invkin.update_ik_info3(rox_robot, T_final, q_initial)
         else:
             q_final, res = invkin.update_ik_info3(rox_robot, T_final, q_final_seed)
-        # assert res, "Inverse kinematics failed"
+        # res isn't checked here: q_final only seeds the path's inverse kinematics, which is checked at each point,
+        # the target included
 
         way_pts = np.zeros((N_samples, dof), dtype=np.float64)
         way_pts[0, :] = q_initial
@@ -188,11 +243,18 @@ class RoboticsMotion_impl(object):
             T_i = rox.Transform(R_i, p_i)
             # try:
             #    q, res = invkin.update_ik_info3(rox_robot, T_i, way_pts[i-1,:])
-            # except AssertionError:
+            # except InverseKinematicsError:
             ik_seed = (1.0 - s) * q_initial + s * q_final
             q, res = invkin.update_ik_info3(rox_robot, T_i, ik_seed)
-            assert res, "Inverse kinematics failed"
+            if not res:
+                raise InverseKinematicsError(
+                    f"Inverse kinematics failed at {100.0 * s:.0f}% of the straight line path: the robot can't reach "
+                    "the pose, or the path goes through a singularity"
+                )
             way_pts[i, :] = q
+        for i in range(1, N_samples):
+            # InverseKinematicsError: a grab or place tries other solutions
+            _check_joint_position(rox_robot, way_pts[i, :], "The straight line path", InverseKinematicsError)
 
         vlims = rox_robot.joint_vel_limit
         alims = rox_robot.joint_acc_limit
@@ -205,7 +267,7 @@ class RoboticsMotion_impl(object):
         jnt_traj = instance.compute_trajectory()
 
         if jnt_traj is None:
-            return None
+            raise _planning_failed()
 
         ts_sample = np.linspace(0, jnt_traj.duration, N_samples)
         qs_sample = jnt_traj(ts_sample)
@@ -226,6 +288,7 @@ class RoboticsMotion_impl(object):
 
     def movel(self, robot_nickname, pose_final, frame, robot_origin_calib_global_name, speed_perc, final_seed=None):
 
+        speed_perc = _check_speed(speed_perc)
         robot = self.device_manager.get_device_client(robot_nickname)
         geom_util = GeometryUtil(client_obj=robot)
 
@@ -239,7 +302,7 @@ class RoboticsMotion_impl(object):
         elif frame.lower() == "robot":
             T_des = geom_util.pose_to_rox_transform(pose_final)
         else:
-            assert False, "Unknown parent frame for movel"
+            raise RR.InvalidArgumentException(f'Unknown frame "{frame}" for movel: use "robot" or "world"')
 
         robot_info = robot.robot_info
         rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
@@ -249,9 +312,6 @@ class RoboticsMotion_impl(object):
         q_initial = robot_state.joint_position
 
         traj = self._generate_movel_trajectory(robot, rox_robot, q_initial, T_des, speed_perc, final_seed)
-
-        if traj is None:
-            return EmptyGenerator()
 
         return TrajectoryMoveGenerator(robot, rox_robot, traj, self._node)
 
@@ -264,7 +324,7 @@ class RoboticsMotion_impl(object):
             return self._generate_movel_trajectory(
                 robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, final_seed
             )
-        except AssertionError:
+        except InverseKinematicsError:
             if not isinstance(initial_q_or_T, np.ndarray):
                 raise
             # raise
@@ -273,7 +333,7 @@ class RoboticsMotion_impl(object):
         p2 = float(p[-1])
         while True:
             if p1 > rox_robot.joint_upper_limit[-1] and p2 < rox_robot.joint_lower_limit[-1]:
-                assert False, "Could not solve inverse kinematics for grab or place operation"
+                raise InverseKinematicsError("Could not solve inverse kinematics for the grab or place operation")
             p1 = p1 + np.deg2rad(30)
             if p1 <= rox_robot.joint_upper_limit[-1]:
                 p[-1] = p1
@@ -282,7 +342,7 @@ class RoboticsMotion_impl(object):
                         robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, p
                     )
                     return res
-                except AssertionError:
+                except InverseKinematicsError:
                     pass
             p2 = p2 - np.deg2rad(30)
             if p2 >= rox_robot.joint_lower_limit[-1]:
@@ -292,7 +352,7 @@ class RoboticsMotion_impl(object):
                         robot_client, rox_robot, initial_q_or_T, T_final, speed_perc, p
                     )
                     return res
-                except AssertionError:
+                except InverseKinematicsError:
                     pass
 
     def _do_grab_place_object_planar(
@@ -310,6 +370,7 @@ class RoboticsMotion_impl(object):
         grab,
     ):
 
+        speed_perc = _check_speed(speed_perc)
         var_storage = self.device_manager.get_device_client("variable_storage", 0.1)
 
         robot = self.device_manager.get_device_client(robot_nickname)
@@ -436,8 +497,10 @@ class RoboticsMotion_impl(object):
         object_x = object_world_pose["position"]["x"]
         object_y = object_world_pose["position"]["y"]
         object_rpy = self._geom_util.quaternion_to_rpy(object_world_pose["orientation"])
-        assert np.abs(object_rpy[0]) < np.deg2rad(15), "Object is not flat on surface!"
-        assert np.abs(object_rpy[1]) < np.deg2rad(15), "Object is not flat on surface!"
+        if np.abs(object_rpy[0]) >= np.deg2rad(15) or np.abs(object_rpy[1]) >= np.deg2rad(15):
+            raise RR.InvalidArgumentException(
+                "Object is not flat on surface: its roll and pitch must be under 15 degrees"
+            )
         object_theta = object_rpy[2]
 
         return self._do_grab_place_object_planar(
@@ -499,8 +562,10 @@ class RoboticsMotion_impl(object):
         object_x = object_world_pose["position"]["x"]
         object_y = object_world_pose["position"]["y"]
         object_rpy = self._geom_util.quaternion_to_rpy(object_world_pose["orientation"])
-        assert np.abs(object_rpy[0]) < np.deg2rad(5), "Target location is not flat on surface!"
-        assert np.abs(object_rpy[1]) < np.deg2rad(5), "Target location is not flat on surface!"
+        if np.abs(object_rpy[0]) >= np.deg2rad(5) or np.abs(object_rpy[1]) >= np.deg2rad(5):
+            raise RR.InvalidArgumentException(
+                "Target location is not flat on surface: its roll and pitch must be under 5 degrees"
+            )
         object_theta = object_rpy[2]
 
         return self._do_grab_place_object_planar(
@@ -518,6 +583,7 @@ class RoboticsMotion_impl(object):
         )
 
     def move_joint_trajectory(self, robot_nickname, trajectory, speed_perc):
+        speed_perc = _check_speed(speed_perc)
 
         if speed_perc != 100.0:
             t_scale = 100.0 / speed_perc
@@ -532,6 +598,11 @@ class RoboticsMotion_impl(object):
 
         robot_info = robot.robot_info
         rox_robot = self._robot_util.robot_info_to_rox_robot(robot_info, 0)
+
+        if not trajectory.waypoints:
+            raise RR.InvalidArgumentException("The joint trajectory has no waypoints")
+        for i, wp in enumerate(trajectory.waypoints):
+            _check_joint_position(rox_robot, wp.joint_position, f"Waypoint {i} of the joint trajectory")
 
         return TrajectoryMoveGenerator(robot, rox_robot, trajectory, self._node)
 
@@ -606,7 +677,7 @@ class TrajectoryMoveGenerator:
             elif self._state == self._ret_codes["moving"]:
                 gen = self.gen
             else:
-                assert False, "Invalid move generator state"
+                raise RR.InvalidOperationException("Invalid move generator state")
 
         # Outside the lock: the robot answers Next as the trajectory goes on (the sim within 5 s), and Abort and Close
         # need the lock to reach the robot at once

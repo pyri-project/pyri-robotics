@@ -23,7 +23,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "robot_movej",
             "message0": "robot movej with speed %1 wait %2 to joint position (radians) %3",
             "args0": [
-                {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
+                {"type": "field_number", "name": "SPEED", "value": 100, "min": 1, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_value", "name": "JOINT_VECTOR"},
             ],
@@ -43,7 +43,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "robot_movel",
             "message0": "robot movel with speed %1 in frame %2 wait %3 to pose %4",
             "args0": [
-                {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
+                {"type": "field_number", "name": "SPEED", "value": 100, "min": 1, "max": 100, "precision": 1},
                 {"type": "field_dropdown", "name": "FRAME", "options": [["world", "WORLD"], ["robot", "ROBOT"]]},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_value", "name": "ROBOT_POSE", "align": "RIGHT"},
@@ -64,7 +64,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "type": "robot_move_joint_trajectory",
             "message0": "robot execute with speed %1 wait %2 joint trajectory %3",
             "args0": [
-                {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
+                {"type": "field_number", "name": "SPEED", "value": 100, "min": 1, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_value", "name": "TRAJECTORY"},
             ],
@@ -132,7 +132,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "message0": "robot planar grab object using using reference %1 with speed %2 wait %3 %4 Z offset before grab %5 Z offset grab %6 object pose %7",
             "args0": [
                 pick_field("REFERENCE_POSE", "reference_pose_global", "global", tags=["kind:joint_pose"]),
-                {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
+                {"type": "field_number", "name": "SPEED", "value": 100, "min": 1, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_dummy", "align": "RIGHT"},
                 {"type": "input_value", "name": "Z_BEFORE", "align": "RIGHT"},
@@ -164,7 +164,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "message0": "robot planar place object using using reference %1 with speed %2 wait %3 %4 Z offset before place %5 Z offset place %6 target pose %7",
             "args0": [
                 pick_field("REFERENCE_POSE", "reference_pose_global", "global", tags=["kind:joint_pose"]),
-                {"type": "field_number", "name": "SPEED", "value": 100, "min": 0, "max": 100, "precision": 1},
+                {"type": "field_number", "name": "SPEED", "value": 100, "min": 1, "max": 100, "precision": 1},
                 {"type": "field_checkbox", "name": "WAIT", "checked": True},
                 {"type": "input_dummy", "align": "RIGHT"},
                 {"type": "input_value", "name": "Z_BEFORE", "align": "RIGHT"},
