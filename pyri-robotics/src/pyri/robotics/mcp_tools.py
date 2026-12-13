@@ -1,5 +1,7 @@
 """The robotics subtools of the PyRI MCP server (pyri-mcp), through the pyri.plugins.mcp_tools plugin type"""
 
+from typing import Annotated, List, Literal
+
 import general_robotics_toolbox as rox
 import numpy as np
 
@@ -54,6 +56,76 @@ def get_robot_state(ctx: McpToolContext, robot: str = "robot") -> dict:
     }
 
 
+# The sandbox subtools: each runs in the sandbox as a run of its own, through the robotics sandbox functions, so stop
+# and stop_all stop the robot
+
+Speed = Annotated[float, "Speed in percent of the robot's maximum, 1 to 100"]
+RobotName = Annotated[str, "The robot's device nickname"]
+
+
+def _joint_position_deg(robot):
+    from .sandbox_functions import robot_get_joint_position
+
+    return np.rad2deg(np.asarray(robot_get_joint_position(), dtype=np.float64))
+
+
+def move_joints(
+    joint_position_deg: Annotated[List[float], "The target joint positions in degrees, one per joint"],
+    speed: Speed = 25,
+    robot: RobotName = "robot",
+) -> dict:
+    """Move a robot to joint positions (in degrees), in joint space, and wait until it stops. Fails if a position is
+    outside the joint limits or the robot isn't ready. Returns the joint positions it reached.
+
+    robotics.get_robot_state gives the current positions and the limits."""
+    from .sandbox_functions import robot_movej, robot_set_active_robot
+
+    robot_set_active_robot(robot)
+    robot_movej(np.deg2rad(np.asarray(joint_position_deg, dtype=np.float64)), speed, True)
+    return {"robot": robot, "joint_position_deg": _joint_position_deg(robot)}
+
+
+def move_linear(
+    position_m: Annotated[List[float], "The target flange position x, y, z in meters"],
+    orientation_rpy_deg: Annotated[List[float], "The target flange orientation as roll, pitch, yaw in degrees"],
+    frame: Annotated[Literal["robot", "world"], "The frame of the target: the robot's base, or the world"] = "robot",
+    speed: Speed = 25,
+    robot: RobotName = "robot",
+) -> dict:
+    """Move a robot's flange in a straight line to a pose, and wait until it stops. The world frame uses the robot's
+    origin calibration (the global robot_origin_calibration, or <robot>_origin_calibration). Fails if the path can't
+    be followed (outside the reach or the joint limits). Returns the joint positions it reached.
+
+    robotics.get_robot_state gives the current end pose in the robot frame (position_m, orientation_rpy_deg)."""
+    from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
+
+    from pyri.sandbox_context import PyriSandboxContext
+
+    from .sandbox_functions import robot_movel, robot_set_active_robot
+
+    p = np.asarray(position_m, dtype=np.float64)
+    rpy = np.asarray(orientation_rpy_deg, dtype=np.float64)
+    if p.shape != (3,) or rpy.shape != (3,):
+        raise ValueError("position_m and orientation_rpy_deg must have 3 values each")
+    robot_set_active_robot(robot)
+    client = PyriSandboxContext.device_manager.get_device_client(robot, 1)
+    pose = GeometryUtil(client_obj=client).rox_transform_to_pose(rox.Transform(rox.rpy2R(np.deg2rad(rpy)), p))
+    robot_movel(pose, speed, frame, True)
+    return {"robot": robot, "joint_position_deg": _joint_position_deg(robot)}
+
+
+def gripper(
+    open: Annotated[bool, "True to open the gripper, false to close it"],
+    tool: Annotated[str, "The tool's device nickname"] = "tool",
+) -> dict:
+    """Open or close a gripper, and wait until it is done"""
+    from .sandbox_functions import robot_set_active_tool, robot_tool_gripper
+
+    robot_set_active_tool(tool)
+    robot_tool_gripper(1 if open else 0)
+    return {"tool": tool, "open": open}
+
+
 class RoboticsMcpToolsPluginFactory(PyriMcpToolsPluginFactory):
     def get_plugin_name(self):
         return "pyri-robotics"
@@ -62,7 +134,12 @@ class RoboticsMcpToolsPluginFactory(PyriMcpToolsPluginFactory):
         return "robotics"
 
     def get_tools(self):
-        return [McpTool("get_robot_state", get_robot_state, "read", "client")]
+        return [
+            McpTool("get_robot_state", get_robot_state, "read", "client"),
+            McpTool("move_joints", move_joints, "run", "sandbox"),
+            McpTool("move_linear", move_linear, "run", "sandbox"),
+            McpTool("gripper", gripper, "run", "sandbox"),
+        ]
 
 
 def get_mcp_tools_factory():

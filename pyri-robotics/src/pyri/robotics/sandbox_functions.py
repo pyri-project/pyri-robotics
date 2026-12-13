@@ -1,7 +1,7 @@
 from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
 from RobotRaconteurCompanion.Util.RobotUtil import RobotUtil
 from pyri.plugins.sandbox_functions import PyriSandboxFunctionsPluginFactory
-from pyri.sandbox_context import PyriSandboxContext
+from pyri.sandbox_context import PyriSandboxContext, physical_action
 import numpy as np
 import time
 import general_robotics_toolbox as rox
@@ -80,6 +80,7 @@ def _get_active_tool_name():
         return "tool"
 
 
+@physical_action
 def robot_movej(joint_position, speed_perc, wait):
     """
     Move a robot in joint space with the specified speed percentage. A
@@ -106,6 +107,7 @@ def robot_movej(joint_position, speed_perc, wait):
     PyriSandboxContext.action_runner.run_action(robot_name, move_gen, wait)
 
 
+@physical_action
 def robot_movel(target_pose, speed_perc, frame, wait):
     """
     Move a robot in a strait line in cartesian space with the specified
@@ -139,6 +141,7 @@ def robot_movel(target_pose, speed_perc, frame, wait):
     PyriSandboxContext.action_runner.run_action(robot_name, move_gen, wait)
 
 
+@physical_action
 def robot_move_joint_trajectory(joint_trajectory, speed_perc, wait):
     """
     Execute a previously planned trajectory. This is typically returned
@@ -217,6 +220,7 @@ def robot_get_end_pose(frame):
         raise ValueError(f'Unknown frame "{frame}": use "robot" or "world"')
 
 
+@physical_action
 def robot_tool_gripper(state):
     """
     Opens or closes the tool.
@@ -237,6 +241,7 @@ def robot_tool_gripper(state):
     PyriSandboxContext.action_runner.run_call(tool_name, call, wait=True)
 
 
+@physical_action
 def robot_planar_grab(object_pose, grab_reference_pose, z_offset_before, z_offset_grab, speed_perc, wait):
     """
     Execute a planar grab operation. The planar grab operation is useful to grab an object
@@ -309,6 +314,7 @@ def robot_planar_grab(object_pose, grab_reference_pose, z_offset_before, z_offse
     PyriSandboxContext.action_runner.run_action(robot_name, gen, wait)
 
 
+@physical_action
 def robot_planar_place(target_pose, place_reference_pose, z_offset_before, z_offset_place, speed_perc, wait):
     """
     Execute a planar place operation. The planar place operation is used to place an object
