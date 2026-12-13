@@ -10,6 +10,7 @@ from pyri.sandbox_context import (
 )
 from pyri.util import mcp_schema
 
+import numpy as np
 import pytest
 
 
@@ -22,9 +23,15 @@ def test_subtools():
         "robotics.move_joints": ("run", "sandbox"),
         "robotics.move_linear": ("run", "sandbox"),
         "robotics.gripper": ("run", "sandbox"),
+        "robotics.jog_to_joints": ("run", "client"),
+        "robotics.jog_joint": ("run", "client"),
+        "robotics.stop_jog": ("stop", "client"),
     }
     for t in tools.values():
-        mcp_schema.check_function(t.function, skip_first=t.runs_in == "client")
+        if t.runs_in == "client":
+            mcp_schema.function_parameters(t.function, skip_first=True)
+        else:
+            mcp_schema.check_function(t.function)
         schema = mcp_schema.function_schema(t.function, skip_first=t.runs_in == "client")
         assert schema["additionalProperties"] is False
     s = mcp_schema.function_schema(tools["robotics.move_linear"].function)
@@ -47,3 +54,103 @@ def test_physical_marks():
     with PyriSandboxContextScope(None, None, print, PyriSandboxActionRunner(allow_physical_actions=False)):
         with pytest.raises(PhysicalActionNotAllowedError):
             sandbox_functions.robot_movej([0] * 6, 10, True)
+
+
+class _Wire:
+    def __init__(self, value):
+        self.value = value
+
+    def PeekInValue(self):
+        return self.value, None
+
+
+class _State:
+    def __init__(self, q, mode):
+        self.joint_position = np.array(q, dtype=np.float64)
+        self.command_mode = mode
+
+
+class _Node:
+    def GetConstants(self, service, obj):
+        return {"RobotCommandMode": {"halt": 0, "jog": 1, "trajectory": 3}}
+
+
+class _Jog:
+    def __init__(self, robot):
+        self.robot = robot
+        self.calls = []
+
+    def setf_jog_mode(self):
+        self.calls.append("jog_mode")
+        self.robot.robot_state.value.command_mode = 1
+
+    def jog_joints_to_angles(self, q, speed):
+        self.calls.append(("to", np.rad2deg(q).round(3).tolist(), speed))
+        self.robot.robot_state.value.joint_position = np.array(q)
+
+    def stop_joints(self):
+        self.calls.append("stop")
+
+
+class _Robot:
+    def __init__(self):
+        self.robot_state = _Wire(_State(np.deg2rad([10, 20, 30]), 0))
+
+
+class _JogService:
+    def __init__(self, jog):
+        self.jog = jog
+
+    def get_jog(self, name):
+        return self.jog
+
+
+class _Ctx:
+    def __init__(self, max_jog_speed=25):
+        self.robot = _Robot()
+        self.jog = _Jog(self.robot)
+        self.node = _Node()
+        self.max_jog_speed = max_jog_speed
+
+    def device(self, nickname, timeout=5):
+        return {"robot": self.robot, "robotics_jog": _JogService(self.jog)}[nickname]
+
+
+def test_jog_subtools():
+    from pyri.plugins.mcp_tools import McpBackgroundAction
+    from pyri.robotics import mcp_tools
+
+    ctx = _Ctx()
+    a = mcp_tools.jog_to_joints(ctx, [1, 2, 3], 20)
+    assert isinstance(a, McpBackgroundAction)
+    # Jog mode before the move
+    assert ctx.jog.calls == ["jog_mode"]
+    result = a.run()
+    assert ctx.jog.calls[1] == ("to", [1.0, 2.0, 3.0], 20.0)
+    np.testing.assert_allclose(result["joint_position_deg"], [1, 2, 3])
+    np.testing.assert_allclose(a.progress()["joint_position_deg"], [1, 2, 3])
+    a.stop()
+    assert ctx.jog.calls[-1] == "stop"
+
+    ctx = _Ctx()
+    mcp_tools.jog_joint(ctx, 2, 5, relative=True).run()
+    mcp_tools.jog_joint(ctx, 3, -40).run()
+    assert [c for c in ctx.jog.calls if c[0] == "to"] == [
+        ("to", [10.0, 25.0, 30.0], 10.0),
+        ("to", [10.0, 25.0, -40.0], 10.0),
+    ]
+    with pytest.raises(ValueError, match="Joint 4 doesn't exist"):
+        mcp_tools.jog_joint(ctx, 4, 0)
+
+    with pytest.raises(ValueError, match="above this server's limit for jogging, 25%"):
+        mcp_tools.jog_to_joints(ctx, [0, 0, 0], 30)
+    with pytest.raises(ValueError, match="between 1 and 100"):
+        mcp_tools.jog_to_joints(_Ctx(max_jog_speed=100), [0, 0, 0], 0)
+
+    # stop_jog: only in jog mode
+    ctx = _Ctx()
+    r = mcp_tools.stop_jog(ctx)
+    assert ctx.jog.calls == [] and r["robot"] == "robot"
+    ctx.robot.robot_state.value.command_mode = 1
+    mcp_tools.stop_jog(ctx)
+    assert ctx.jog.calls == ["stop"]
