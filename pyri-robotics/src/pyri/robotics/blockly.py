@@ -232,7 +232,7 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
             "args0": [{"type": "input_value", "name": "JOINT_POSITION"}],
             "output": None,
             "colour": 340,
-            "tooltip": "Grows without bound near a singularity",
+            "tooltip": "Smallest over largest singular value of the Jacobian: 1 is best, 0 at a singularity",
             "helpUrl": "",
         },
         sandbox_function=(sandbox_functions.robot_condition_number, "JOINT_POSITION"),

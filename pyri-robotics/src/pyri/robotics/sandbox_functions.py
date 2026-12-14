@@ -416,19 +416,20 @@ def robot_jacobian(joint_position, frame):
 
 def robot_condition_number(joint_position):
     """
-    Computes the condition number of the active robot's Jacobian at a joint position: the ratio of its largest and
-    smallest singular values. It grows without bound near a singularity, where the robot loses the ability to move
-    in some direction and joint speeds become very large. It does not depend on the frame.
+    Computes the condition number of the active robot's Jacobian at a joint position, in the form used in
+    robotics: the ratio of its smallest and largest singular values (numpy's `cond` with `p=-2`). It is 1 when the
+    robot can move equally well in every direction, and goes to 0 at a singularity, where the robot loses the
+    ability to move in some direction and joint speeds become very large. It does not depend on the frame.
 
     Parameters:
 
     * joint_position (array): The joint position in radians
 
-    Return (float): The condition number
+    Return (float): The condition number, from 0 to 1
     """
     rox_robot = _active_robot_kinematics(_active_robot_client())
     J = rox.robotjacobian(rox_robot, _joint_position_arg(rox_robot, joint_position))
-    return float(np.linalg.cond(J))
+    return float(np.linalg.cond(J, -2))
 
 
 @physical_action
