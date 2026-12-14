@@ -86,6 +86,103 @@ to degrees).
 
 Return (array): The joint position in radians
 
+## robot_fwdkin
+
+    robot_fwdkin(joint_position, frame)
+
+Computes the flange pose of the active robot at a joint position (forward kinematics), without moving the
+robot.
+
+Parameters:
+
+* joint_position (array): The joint position in radians
+* frame (str): The frame to return the pose in. May be `robot` or `world`.
+
+Return (Pose): The flange pose in the requested frame
+
+## robot_invkin
+
+    robot_invkin(pose, frame)
+
+Computes the joint position that puts the active robot's flange at a pose (inverse kinematics), without moving
+the robot. The solution is searched for starting from the robot's current joint position, so it is the
+configuration nearest the current one. Use it with `robot_movej()` to move to a pose without a straight line
+path. Raises an error if there is no solution within the joint limits.
+
+Parameters:
+
+* pose (Pose): The flange pose
+* frame (str): The frame of the pose. May be `robot` or `world`.
+
+Return (array): The joint position in radians
+
+## robot_is_reachable
+
+    robot_is_reachable(pose, frame)
+
+Tests if the active robot's flange can reach a pose, within the joint limits. Uses the same search as
+`robot_invkin()`.
+
+Parameters:
+
+* pose (Pose): The flange pose
+* frame (str): The frame of the pose. May be `robot` or `world`.
+
+Return (bool): True if the pose can be reached
+
+## robot_get_joint_limits
+
+    robot_get_joint_limits(kind)
+
+Returns joint limits of the active robot
+
+Parameters:
+
+* kind (str): `lower` or `upper` (position, radians), `velocity` (radians/s) or `acceleration` (radians/s^2)
+
+Return (array): The limit of each joint
+
+## robot_joint_position_in_limits
+
+    robot_joint_position_in_limits(joint_position)
+
+Tests if a joint position is within the active robot's joint position limits
+
+Parameters:
+
+* joint_position (array): The joint position in radians
+
+Return (bool): True if every joint is within its limits
+
+## robot_jacobian
+
+    robot_jacobian(joint_position, frame)
+
+Computes the Jacobian of the active robot at a joint position: the matrix that maps joint velocities to the
+flange's angular and linear velocity. The first 3 rows are the angular velocity (radians/s) and the last 3 the
+linear velocity of the flange origin (m/s).
+
+Parameters:
+
+* joint_position (array): The joint position in radians
+* frame (str): The frame the velocities are expressed in. May be `robot`, `world` or `flange`.
+
+Return (matrix): The 6 x N Jacobian, N the number of joints
+
+## robot_condition_number
+
+    robot_condition_number(joint_position)
+
+Computes the condition number of the active robot's Jacobian at a joint position: the ratio of its largest and
+smallest singular values. It grows without bound near a singularity, where the robot loses the ability to move
+in some direction and joint speeds become very large. It does not depend on the frame.
+
+Parameters:
+
+* joint_position (array): The joint position in radians
+
+Return (float): The condition number
+
 ## robot_get_kinematics
 
 No block: use it in PyRI procedures with the `rox` module.
