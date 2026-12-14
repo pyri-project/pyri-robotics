@@ -334,6 +334,10 @@ class RoboticsJog_impl(object):
 
     def setf_jog_mode(self):
         robot = self._connected_robot()
+        # Already jogging: switching through halt would refuse jog commands sent meanwhile, such as a jog button
+        # held down right after Enable Jog. A robot that faults leaves jog mode, so this doesn't skip clearing an error.
+        if robot.command_mode == self.jog_mode:
+            return
         robot.command_mode = self.halt_mode
         time.sleep(0.1)
         robot.command_mode = self.jog_mode
