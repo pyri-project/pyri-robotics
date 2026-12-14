@@ -180,6 +180,36 @@ def robot_get_joint_position():
     return np.asarray(robot_state.joint_position, dtype=np.float64).tolist()
 
 
+def _active_robot_kinematics(robot):
+    return RobotUtil(client_obj=robot).robot_info_to_rox_robot(robot.robot_info, 0)
+
+
+def robot_get_kinematics():
+    """
+    Returns the kinematic model of the active robot, for use with the rox functions in Python procedures. Units are
+    meters and radians. The model is in the robot's own frame and ends at the flange, so
+    `rox.fwdkin(robot, robot_get_joint_position())` matches `robot_get_end_pose("robot")`.
+
+    For example:
+
+        robot = robot_get_kinematics()
+        q = robot_get_joint_position()
+        T = rox.fwdkin(robot, q)
+        J = rox.robotjacobian(robot, q)
+        q2 = rox.iterative_invkin(robot, T, q)[1][0]
+
+    The model also has the joint limits and names: `robot.joint_lower_limit`, `robot.joint_upper_limit`,
+    `robot.joint_vel_limit` and `robot.joint_names`.
+
+    Return (rox.Robot): The kinematic model of the active robot
+    """
+    robot_name = _get_active_robot_name()
+
+    device_manager = PyriSandboxContext.device_manager
+    robot = device_manager.get_device_client(robot_name, 1)
+    return _active_robot_kinematics(robot)
+
+
 def robot_get_end_pose(frame):
     """
     Returns the end pose of a robot. This end pose is reported by the
@@ -199,11 +229,10 @@ def robot_get_end_pose(frame):
     robot = device_manager.get_device_client(robot_name, 1)
     robot_state, _ = robot.robot_state.PeekInValue()
 
-    robot_util = RobotUtil(client_obj=robot)
     geom_util = GeometryUtil(client_obj=robot)
 
     # TODO: cache robot_info
-    rox_robot = robot_util.robot_info_to_rox_robot(robot.robot_info, 0)
+    rox_robot = _active_robot_kinematics(robot)
     T1 = rox.fwdkin(rox_robot, robot_state.joint_position)
 
     frame_name = str(frame).lower()
@@ -399,6 +428,7 @@ def _get_sandbox_functions():
         "robot_planar_place": robot_planar_place,
         "robot_get_joint_position": robot_get_joint_position,
         "robot_get_end_pose": robot_get_end_pose,
+        "robot_get_kinematics": robot_get_kinematics,
         "robot_set_active_robot": robot_set_active_robot,
         "robot_set_origin_calibration": robot_set_origin_calibration,
         "robot_set_active_tool": robot_set_active_tool,

@@ -86,6 +86,29 @@ to degrees).
 
 Return (array): The joint position in radians
 
+## robot_get_kinematics
+
+No block: use it in PyRI procedures with the `rox` module.
+
+    robot_get_kinematics()
+
+Returns the kinematic model of the active robot, for use with the rox functions in Python procedures. Units are
+meters and radians. The model is in the robot's own frame and ends at the flange, so
+`rox.fwdkin(robot, robot_get_joint_position())` matches `robot_get_end_pose("robot")`.
+
+For example:
+
+    robot = robot_get_kinematics()
+    q = robot_get_joint_position()
+    T = rox.fwdkin(robot, q)
+    J = rox.robotjacobian(robot, q)
+    q2 = rox.iterative_invkin(robot, T, q)[1][0]
+
+The model also has the joint limits and names: `robot.joint_lower_limit`, `robot.joint_upper_limit`,
+`robot.joint_vel_limit` and `robot.joint_names`.
+
+Return (rox.Robot): The kinematic model of the active robot
+
 ## robot_tool_gripper
 
 ![](figures/blocks/robot_tool_gripper.png)
