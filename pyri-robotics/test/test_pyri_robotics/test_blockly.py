@@ -280,3 +280,60 @@ def test_blockly_compiler_robotics():
         '  robot_set_active_tool("tool_eee")\n'
     )
     run_blockly_compile_test(robotics_blockly_json, expected_pysrc)
+
+
+def test_robotics_blocks_call_registered_functions():
+    import inspect
+
+    from pyri.robotics.blockly import get_blockly_factory
+    from pyri.robotics.sandbox_functions import get_sandbox_functions_factory
+
+    functions = get_sandbox_functions_factory().get_sandbox_functions()
+    for name, block in get_blockly_factory().get_all_blocks().items():
+        if block.sandbox_function_name_selector is not None:
+            names = block.sandbox_function_name_selector.sandbox_function_names.values()
+        elif block.sandbox_function_name is not None:
+            names = [block.sandbox_function_name]
+        else:
+            continue
+        for function_name in names:
+            assert function_name in functions, f"block {name} calls unknown sandbox function {function_name}"
+            n_args = len(block.sandbox_function_arguments or [])
+            inspect.signature(functions[function_name]).bind(*range(n_args))
+
+
+def test_blockly_compiler_kinematics():
+    import json
+
+    def frame_block(type_, inputs, fields):
+        return {"type": type_, "inputs": inputs, "fields": fields}
+
+    q = {"block": {"type": "robot_get_joint_position"}}
+    pose = {"block": {"type": "robot_get_end_pose", "fields": {"FRAME": "WORLD"}}}
+    values = [
+        frame_block("robot_fwdkin", {"JOINT_POSITION": q}, {"FRAME": "ROBOT"}),
+        frame_block("robot_invkin", {"POSE": pose}, {"FRAME": "WORLD"}),
+        frame_block("robot_is_reachable", {"POSE": pose}, {"FRAME": "WORLD"}),
+        frame_block("robot_get_joint_limits", {}, {"KIND": "VELOCITY"}),
+        frame_block("robot_joint_position_in_limits", {"JOINT_POSITION": q}, {}),
+        frame_block("robot_jacobian", {"JOINT_POSITION": q}, {"FRAME": "FLANGE"}),
+        frame_block("robot_condition_number", {"JOINT_POSITION": q}, {}),
+    ]
+    stack = None
+    for v in reversed(values):
+        b = {"type": "text_print", "inputs": {"TEXT": {"block": v}}}
+        if stack is not None:
+            b["next"] = {"block": stack}
+        stack = b
+    proc = {"type": "procedures_defnoreturn", "fields": {"NAME": "kin"}, "inputs": {"STACK": {"block": stack}}}
+    expected = (
+        "def kin():\n"
+        '  print(robot_fwdkin((robot_get_joint_position()), "ROBOT"))\n'
+        '  print(robot_invkin((robot_get_end_pose("WORLD")), "WORLD"))\n'
+        '  print(robot_is_reachable((robot_get_end_pose("WORLD")), "WORLD"))\n'
+        '  print(robot_get_joint_limits("VELOCITY"))\n'
+        "  print(robot_joint_position_in_limits((robot_get_joint_position())))\n"
+        '  print(robot_jacobian((robot_get_joint_position()), "FLANGE"))\n'
+        "  print(robot_condition_number((robot_get_joint_position())))\n"
+    )
+    run_blockly_compile_test(json.dumps({"blocks": {"languageVersion": 0, "blocks": [proc]}}), expected)

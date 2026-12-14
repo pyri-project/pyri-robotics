@@ -5,6 +5,7 @@ from pyri.sandbox_context import PyriSandboxContext, physical_action
 import numpy as np
 import time
 import general_robotics_toolbox as rox
+from .util import invkin
 
 
 def robot_set_active_robot(robot_name):
@@ -180,6 +181,95 @@ def robot_get_joint_position():
     return np.asarray(robot_state.joint_position, dtype=np.float64).tolist()
 
 
+def _active_robot_client():
+    return PyriSandboxContext.device_manager.get_device_client(_get_active_robot_name(), 1)
+
+
+def _active_robot_kinematics(robot):
+    return RobotUtil(client_obj=robot).robot_info_to_rox_robot(robot.robot_info, 0)
+
+
+def _frame_name(frame, allowed=("robot", "world")):
+    frame_name = str(frame).lower()
+    if frame_name not in allowed:
+        raise ValueError(f'Unknown frame "{frame}": use ' + " or ".join(f'"{a}"' for a in allowed))
+    return frame_name
+
+
+def _robot_origin_transform(robot):
+    """The robot's base frame in the world frame, from the robot origin calibration"""
+    var_storage = PyriSandboxContext.device_manager.get_device_client("variable_storage")
+    robot_origin_pose = var_storage.getf_variable_value("globals", _get_robot_origin_calibration()).data
+    return GeometryUtil(client_obj=robot).named_pose_to_rox_transform(robot_origin_pose.pose)
+
+
+def _joint_position_arg(rox_robot, joint_position):
+    q = np.asarray(joint_position, dtype=np.float64).flatten()
+    n = len(rox_robot.joint_type)
+    if q.shape != (n,):
+        raise ValueError(f"Expected a joint position with {n} joints, got {q.size}")
+    return q
+
+
+def _in_limits(rox_robot, q, tol=1e-6):
+    lower = rox_robot.joint_lower_limit
+    upper = rox_robot.joint_upper_limit
+    if lower is not None and np.any(q < np.asarray(lower) - tol):
+        return False
+    if upper is not None and np.any(q > np.asarray(upper) + tol):
+        return False
+    return True
+
+
+def _pose_to_robot_frame(robot, pose, frame):
+    while hasattr(pose, "pose"):
+        pose = pose.pose
+    T = GeometryUtil(client_obj=robot).pose_to_rox_transform(pose)
+    if _frame_name(frame) == "world":
+        T = _robot_origin_transform(robot).inv() * T
+    return T
+
+
+def _solve_invkin(robot, pose, frame):
+    """The joint position for the pose, solved from the current joint position, or None"""
+    rox_robot = _active_robot_kinematics(robot)
+    T = _pose_to_robot_frame(robot, pose, frame)
+    robot_state, _ = robot.robot_state.PeekInValue()
+    q_seed = np.array(robot_state.joint_position, dtype=np.float64)
+    try:
+        q, converged = invkin.update_ik_info3(rox_robot, T, q_seed)
+    except AssertionError:
+        # rox.fwdkin asserts that the joints are within the limits. The search can leave them while it looks for an
+        # unreachable pose.
+        return None
+    q = np.atleast_1d(np.asarray(q, dtype=np.float64))
+    if not converged or not _in_limits(rox_robot, q):
+        return None
+    return q
+
+
+def robot_get_kinematics():
+    """
+    Returns the kinematic model of the active robot, for use with the rox functions in Python procedures. Units are
+    meters and radians. The model is in the robot's own frame and ends at the flange, so
+    `rox.fwdkin(robot, robot_get_joint_position())` matches `robot_get_end_pose("robot")`.
+
+    For example:
+
+        robot = robot_get_kinematics()
+        q = robot_get_joint_position()
+        T = rox.fwdkin(robot, q)
+        J = rox.robotjacobian(robot, q)
+        q2 = rox.iterative_invkin(robot, T, q)[1][0]
+
+    The model also has the joint limits and names: `robot.joint_lower_limit`, `robot.joint_upper_limit`,
+    `robot.joint_vel_limit` and `robot.joint_names`.
+
+    Return (rox.Robot): The kinematic model of the active robot
+    """
+    return _active_robot_kinematics(_active_robot_client())
+
+
 def robot_get_end_pose(frame):
     """
     Returns the end pose of a robot. This end pose is reported by the
@@ -193,31 +283,153 @@ def robot_get_end_pose(frame):
 
     Return (Pose): The robot end pose in the requested frame
     """
-    robot_name = _get_active_robot_name()
-
-    device_manager = PyriSandboxContext.device_manager
-    robot = device_manager.get_device_client(robot_name, 1)
+    robot = _active_robot_client()
     robot_state, _ = robot.robot_state.PeekInValue()
+    return robot_fwdkin(robot_state.joint_position, frame)
 
-    robot_util = RobotUtil(client_obj=robot)
-    geom_util = GeometryUtil(client_obj=robot)
 
-    # TODO: cache robot_info
-    rox_robot = robot_util.robot_info_to_rox_robot(robot.robot_info, 0)
-    T1 = rox.fwdkin(rox_robot, robot_state.joint_position)
+def robot_fwdkin(joint_position, frame):
+    """
+    Computes the flange pose of the active robot at a joint position (forward kinematics), without moving the
+    robot.
 
-    frame_name = str(frame).lower()
+    Parameters:
+
+    * joint_position (array): The joint position in radians
+    * frame (str): The frame to return the pose in. May be `robot` or `world`.
+
+    Return (Pose): The flange pose in the requested frame
+    """
+    robot = _active_robot_client()
+    frame_name = _frame_name(frame)
+    rox_robot = _active_robot_kinematics(robot)
+    T = rox.fwdkin(rox_robot, _joint_position_arg(rox_robot, joint_position))
+    if frame_name == "world":
+        T = _robot_origin_transform(robot) * T
+    return GeometryUtil(client_obj=robot).rox_transform_to_pose(T)
+
+
+def robot_invkin(pose, frame):
+    """
+    Computes the joint position that puts the active robot's flange at a pose (inverse kinematics), without moving
+    the robot. The solution is searched for starting from the robot's current joint position, so it is the
+    configuration nearest the current one. Use it with `robot_movej()` to move to a pose without a straight line
+    path. Raises an error if there is no solution within the joint limits.
+
+    Parameters:
+
+    * pose (Pose): The flange pose
+    * frame (str): The frame of the pose. May be `robot` or `world`.
+
+    Return (array): The joint position in radians
+    """
+    q = _solve_invkin(_active_robot_client(), pose, frame)
+    if q is None:
+        raise ValueError("Could not solve inverse kinematics: the pose is out of reach or outside the joint limits")
+    return q.tolist()
+
+
+def robot_is_reachable(pose, frame):
+    """
+    Tests if the active robot's flange can reach a pose, within the joint limits. Uses the same search as
+    `robot_invkin()`.
+
+    Parameters:
+
+    * pose (Pose): The flange pose
+    * frame (str): The frame of the pose. May be `robot` or `world`.
+
+    Return (bool): True if the pose can be reached
+    """
+    return _solve_invkin(_active_robot_client(), pose, frame) is not None
+
+
+def robot_get_joint_limits(kind):
+    """
+    Returns joint limits of the active robot
+
+    Parameters:
+
+    * kind (str): `lower` or `upper` (position, radians), `velocity` (radians/s) or `acceleration` (radians/s^2)
+
+    Return (array): The limit of each joint
+    """
+    rox_robot = _active_robot_kinematics(_active_robot_client())
+    attrs = {
+        "lower": "joint_lower_limit",
+        "upper": "joint_upper_limit",
+        "velocity": "joint_vel_limit",
+        "acceleration": "joint_acc_limit",
+    }
+    kind_name = str(kind).lower()
+    if kind_name not in attrs:
+        raise ValueError(f'Unknown limit "{kind}": use "lower", "upper", "velocity" or "acceleration"')
+    limit = getattr(rox_robot, attrs[kind_name])
+    if limit is None:
+        raise ValueError(f"The robot does not report {kind_name} joint limits")
+    return np.asarray(limit, dtype=np.float64).tolist()
+
+
+def robot_joint_position_in_limits(joint_position):
+    """
+    Tests if a joint position is within the active robot's joint position limits
+
+    Parameters:
+
+    * joint_position (array): The joint position in radians
+
+    Return (bool): True if every joint is within its limits
+    """
+    rox_robot = _active_robot_kinematics(_active_robot_client())
+    return _in_limits(rox_robot, _joint_position_arg(rox_robot, joint_position))
+
+
+def robot_jacobian(joint_position, frame):
+    """
+    Computes the Jacobian of the active robot at a joint position: the matrix that maps joint velocities to the
+    flange's angular and linear velocity. The first 3 rows are the angular velocity (radians/s) and the last 3 the
+    linear velocity of the flange origin (m/s).
+
+    Parameters:
+
+    * joint_position (array): The joint position in radians
+    * frame (str): The frame the velocities are expressed in. May be `robot`, `world` or `flange`.
+
+    Return (matrix): The 6 x N Jacobian, N the number of joints
+    """
+    robot = _active_robot_client()
+    frame_name = _frame_name(frame, ("robot", "world", "flange"))
+    rox_robot = _active_robot_kinematics(robot)
+    q = _joint_position_arg(rox_robot, joint_position)
+    J = rox.robotjacobian(rox_robot, q)
     if frame_name == "robot":
-        return geom_util.rox_transform_to_pose(T1)
-    elif frame_name == "world":
-        var_storage = device_manager.get_device_client("variable_storage")
-        # TODO: don't hard code robot origin
-        robot_origin_pose = var_storage.getf_variable_value("globals", _get_robot_origin_calibration()).data
-        T_rob = geom_util.named_pose_to_rox_transform(robot_origin_pose.pose)
-        T2 = T_rob * T1
-        return geom_util.rox_transform_to_pose(T2)
+        return J
+    if frame_name == "world":
+        R = _robot_origin_transform(robot).R
     else:
-        raise ValueError(f'Unknown frame "{frame}": use "robot" or "world"')
+        R = rox.fwdkin(rox_robot, q).R.T
+    J2 = np.empty_like(J)
+    J2[0:3] = R @ J[0:3]
+    J2[3:6] = R @ J[3:6]
+    return J2
+
+
+def robot_condition_number(joint_position):
+    """
+    Computes the condition number of the active robot's Jacobian at a joint position, in the form used in
+    robotics: the ratio of its smallest and largest singular values (numpy's `cond` with `p=-2`). It is 1 when the
+    robot can move equally well in every direction, and goes to 0 at a singularity, where the robot loses the
+    ability to move in some direction and joint speeds become very large. It does not depend on the frame.
+
+    Parameters:
+
+    * joint_position (array): The joint position in radians
+
+    Return (float): The condition number, from 0 to 1
+    """
+    rox_robot = _active_robot_kinematics(_active_robot_client())
+    J = rox.robotjacobian(rox_robot, _joint_position_arg(rox_robot, joint_position))
+    return float(np.linalg.cond(J, -2))
 
 
 @physical_action
@@ -399,6 +611,14 @@ def _get_sandbox_functions():
         "robot_planar_place": robot_planar_place,
         "robot_get_joint_position": robot_get_joint_position,
         "robot_get_end_pose": robot_get_end_pose,
+        "robot_get_kinematics": robot_get_kinematics,
+        "robot_fwdkin": robot_fwdkin,
+        "robot_invkin": robot_invkin,
+        "robot_is_reachable": robot_is_reachable,
+        "robot_get_joint_limits": robot_get_joint_limits,
+        "robot_joint_position_in_limits": robot_joint_position_in_limits,
+        "robot_jacobian": robot_jacobian,
+        "robot_condition_number": robot_condition_number,
         "robot_set_active_robot": robot_set_active_robot,
         "robot_set_origin_calibration": robot_set_origin_calibration,
         "robot_set_active_tool": robot_set_active_tool,

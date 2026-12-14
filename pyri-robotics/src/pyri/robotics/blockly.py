@@ -110,6 +110,138 @@ def _get_blocks() -> Dict[str, PyriBlocklyBlock]:
         blocks,
         category="Robotics",
         blockly_json={
+            "type": "robot_fwdkin",
+            "message0": "robot end pose at joint position %1 in frame %2",
+            "args0": [
+                {"type": "input_value", "name": "JOINT_POSITION"},
+                {"type": "field_dropdown", "name": "FRAME", "options": [["world", "WORLD"], ["robot", "ROBOT"]]},
+            ],
+            "output": None,
+            "colour": 340,
+            "tooltip": "Flange pose at a joint position in radians, without moving the robot",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_fwdkin, "JOINT_POSITION", "FRAME"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
+            "type": "robot_invkin",
+            "message0": "robot joint position for pose %1 in frame %2",
+            "args0": [
+                {"type": "input_value", "name": "POSE"},
+                {"type": "field_dropdown", "name": "FRAME", "options": [["world", "WORLD"], ["robot", "ROBOT"]]},
+            ],
+            "output": None,
+            "colour": 340,
+            "tooltip": "Joint position in radians that puts the flange at the pose, nearest the current position. Error if out of reach.",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_invkin, "POSE", "FRAME"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
+            "type": "robot_is_reachable",
+            "message0": "robot can reach pose %1 in frame %2",
+            "args0": [
+                {"type": "input_value", "name": "POSE"},
+                {"type": "field_dropdown", "name": "FRAME", "options": [["world", "WORLD"], ["robot", "ROBOT"]]},
+            ],
+            "output": "Boolean",
+            "colour": 340,
+            "tooltip": "True if the flange can reach the pose within the joint limits",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_is_reachable, "POSE", "FRAME"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
+            "type": "robot_get_joint_limits",
+            "message0": "robot joint %1 limits",
+            "args0": [
+                {
+                    "type": "field_dropdown",
+                    "name": "KIND",
+                    "options": [
+                        ["lower", "LOWER"],
+                        ["upper", "UPPER"],
+                        ["velocity", "VELOCITY"],
+                        ["acceleration", "ACCELERATION"],
+                    ],
+                }
+            ],
+            "output": None,
+            "colour": 340,
+            "tooltip": "Joint position limits in radians, or velocity or acceleration limits",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_get_joint_limits, "KIND"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
+            "type": "robot_joint_position_in_limits",
+            "message0": "joint position %1 is within robot joint limits",
+            "args0": [{"type": "input_value", "name": "JOINT_POSITION"}],
+            "output": "Boolean",
+            "colour": 340,
+            "tooltip": "True if every joint of the joint position (radians) is within its limits",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_joint_position_in_limits, "JOINT_POSITION"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
+            "type": "robot_jacobian",
+            "message0": "robot Jacobian at joint position %1 in frame %2",
+            "args0": [
+                {"type": "input_value", "name": "JOINT_POSITION"},
+                {
+                    "type": "field_dropdown",
+                    "name": "FRAME",
+                    "options": [["robot", "ROBOT"], ["world", "WORLD"], ["flange", "FLANGE"]],
+                },
+            ],
+            "output": None,
+            "colour": 340,
+            "tooltip": "6 x N Jacobian: angular velocity rows, then linear velocity rows",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_jacobian, "JOINT_POSITION", "FRAME"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
+            "type": "robot_condition_number",
+            "message0": "robot Jacobian condition number at joint position %1",
+            "args0": [{"type": "input_value", "name": "JOINT_POSITION"}],
+            "output": None,
+            "colour": 340,
+            "tooltip": "Smallest over largest singular value of the Jacobian: 1 is best, 0 at a singularity",
+            "helpUrl": "",
+        },
+        sandbox_function=(sandbox_functions.robot_condition_number, "JOINT_POSITION"),
+    )
+
+    add_blockly_block(
+        blocks,
+        category="Robotics",
+        blockly_json={
             "type": "robot_tool_gripper",
             "message0": "Gripper %1",
             "args0": [
