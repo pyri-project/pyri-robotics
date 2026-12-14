@@ -191,3 +191,37 @@ def test_jog_robot_error_is_raised():
         j.jog_joints_to_angles([0.1] * 6, 50)
     with pytest.raises(RR.InvalidOperationException, match="not in jog mode"):
         j.jog_joints(1, 1, 50)
+
+
+class _ModeRobot(_FakeJogRobot):
+    HALT, JOG = 0, 1
+
+    def __init__(self, mode):
+        super().__init__()
+        self.modes = [mode]
+
+    @property
+    def command_mode(self):
+        return self.modes[-1]
+
+    @command_mode.setter
+    def command_mode(self, value):
+        self.modes.append(value)
+
+
+def _mode_jog(robot):
+    j = _jog(robot)
+    j.halt_mode, j.jog_mode = _ModeRobot.HALT, _ModeRobot.JOG
+    return j
+
+
+def test_setf_jog_mode_already_jogging(monkeypatch):
+    """Enable Jog on a robot already in jog mode leaves it there, so jog commands sent meanwhile aren't refused"""
+    monkeypatch.setattr(jog.time, "sleep", lambda s: None)
+    robot = _ModeRobot(_ModeRobot.JOG)
+    _mode_jog(robot).setf_jog_mode()
+    assert robot.modes == [_ModeRobot.JOG]
+    # From another mode, through halt
+    robot = _ModeRobot(_ModeRobot.HALT)
+    _mode_jog(robot).setf_jog_mode()
+    assert robot.modes == [_ModeRobot.HALT, _ModeRobot.HALT, _ModeRobot.JOG]
