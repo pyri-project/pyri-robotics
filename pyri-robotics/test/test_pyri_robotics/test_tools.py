@@ -1,6 +1,6 @@
-"""The robotics MCP subtools: their kinds, schemas and the physical-action marks"""
+"""The robotics tools: their kinds, schemas and the physical-action marks"""
 
-from pyri.robotics.mcp_tools import get_mcp_tools_factory
+from pyri.robotics.tools import get_tools_factory
 from pyri.robotics import sandbox_functions
 from pyri.sandbox_context import (
     PhysicalActionNotAllowedError,
@@ -8,14 +8,14 @@ from pyri.sandbox_context import (
     PyriSandboxContextScope,
     is_physical_action,
 )
-from pyri.util import mcp_schema
+from pyri.util import tool_schema
 
 import numpy as np
 import pytest
 
 
-def test_subtools():
-    f = get_mcp_tools_factory()
+def test_tools():
+    f = get_tools_factory()
     assert f.get_tool_prefix() == "robotics"
     tools = {f"robotics.{t.name}": t for t in f.get_tools()}
     assert {n: (t.kind, t.runs_in) for n, t in tools.items()} == {
@@ -29,12 +29,12 @@ def test_subtools():
     }
     for t in tools.values():
         if t.runs_in == "client":
-            mcp_schema.function_parameters(t.function, skip_first=True)
+            tool_schema.function_parameters(t.function, skip_first=True)
         else:
-            mcp_schema.check_function(t.function)
-        schema = mcp_schema.function_schema(t.function, skip_first=t.runs_in == "client")
+            tool_schema.check_function(t.function)
+        schema = tool_schema.function_schema(t.function, skip_first=t.runs_in == "client")
         assert schema["additionalProperties"] is False
-    s = mcp_schema.function_schema(tools["robotics.move_linear"].function)
+    s = tool_schema.function_schema(tools["robotics.move_linear"].function)
     assert s["required"] == ["position_m", "orientation_rpy_deg"]
     assert s["properties"]["frame"]["enum"] == ["robot", "world"]
 
@@ -119,16 +119,16 @@ class _Ctx:
         return {"robot": self.robot, "robotics_jog": _JogService(self.jog)}[nickname]
 
 
-def test_jog_subtools(monkeypatch):
-    from pyri.plugins.mcp_tools import McpBackgroundAction
-    from pyri.robotics import mcp_tools
+def test_jog_tools(monkeypatch):
+    from pyri.plugins.tools import BackgroundAction
+    from pyri.robotics import tools
 
-    monkeypatch.setattr(mcp_tools, "_joint_vel_limits", lambda client: np.array([1.0, 2.0, 3.0]))
-    monkeypatch.setattr(mcp_tools, "_JOG_STALL_TIME", 0.2)
+    monkeypatch.setattr(tools, "_joint_vel_limits", lambda client: np.array([1.0, 2.0, 3.0]))
+    monkeypatch.setattr(tools, "_JOG_STALL_TIME", 0.2)
 
     ctx = _Ctx()
-    a = mcp_tools.jog_to_joints(ctx, [1, 2, 3], 20)
-    assert isinstance(a, McpBackgroundAction)
+    a = tools.jog_to_joints(ctx, [1, 2, 3], 20)
+    assert isinstance(a, BackgroundAction)
     # Jog mode before the move
     assert ctx.jog.calls == ["jog_mode"]
     result = a.run()
@@ -139,16 +139,16 @@ def test_jog_subtools(monkeypatch):
     assert ctx.jog.calls[-1] == "stop"
 
     ctx = _Ctx()
-    mcp_tools.jog_joint(ctx, 2, 5, relative=True).run()
-    mcp_tools.jog_joint(ctx, 3, -40).run()
+    tools.jog_joint(ctx, 2, 5, relative=True).run()
+    tools.jog_joint(ctx, 3, -40).run()
     assert [c[1] for c in ctx.jog.calls if c[0] == "to"] == [[10.0, 25.0, 30.0], [10.0, 25.0, -40.0]]
     with pytest.raises(ValueError, match="Joint 4 doesn't exist"):
-        mcp_tools.jog_joint(ctx, 4, 0)
+        tools.jog_joint(ctx, 4, 0)
 
-    with pytest.raises(ValueError, match="above this server's limit for jogging, 25%"):
-        mcp_tools.jog_to_joints(ctx, [0, 0, 0], 30)
+    with pytest.raises(ValueError, match="above the client's limit for jogging, 25%"):
+        tools.jog_to_joints(ctx, [0, 0, 0], 30)
     with pytest.raises(ValueError, match="between 1 and 100"):
-        mcp_tools.jog_to_joints(_Ctx(max_jog_speed=100), [0, 0, 0], 0)
+        tools.jog_to_joints(_Ctx(max_jog_speed=100), [0, 0, 0], 0)
 
     # Stopped here, or stopped elsewhere (the robot stops short of the target)
     import threading
@@ -157,18 +157,18 @@ def test_jog_subtools(monkeypatch):
 
     ctx = _Ctx()
     ctx.jog.hold = True
-    a = mcp_tools.jog_to_joints(ctx, [0, 0, 0])
+    a = tools.jog_to_joints(ctx, [0, 0, 0])
     threading.Timer(0.1, a.stop).start()
     with pytest.raises(RR.OperationAbortedException, match="The jog was stopped"):
         a.run()
     assert ctx.jog.calls[-1] == "stop"
     with pytest.raises(RR.OperationAbortedException, match="stopped before the target"):
-        mcp_tools.jog_to_joints(ctx, [0, 0, 0]).run()
+        tools.jog_to_joints(ctx, [0, 0, 0]).run()
 
     # stop_jog: only in jog mode
     ctx = _Ctx()
-    r = mcp_tools.stop_jog(ctx)
+    r = tools.stop_jog(ctx)
     assert ctx.jog.calls == [] and r["robot"] == "robot"
     ctx.robot.robot_state.value.command_mode = 1
-    mcp_tools.stop_jog(ctx)
+    tools.stop_jog(ctx)
     assert ctx.jog.calls == ["stop"]

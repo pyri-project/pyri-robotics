@@ -1,11 +1,11 @@
-"""The robotics subtools of the PyRI MCP server (pyri-mcp), through the pyri.plugins.mcp_tools plugin type"""
+"""The robotics tools for PyRI's clients, such as the PyRI MCP server (pyri-mcp): the pyri.plugins.tools plugin type"""
 
 from typing import Annotated, List, Literal
 
 import general_robotics_toolbox as rox
 import numpy as np
 
-from pyri.plugins.mcp_tools import McpBackgroundAction, McpTool, McpToolContext, PyriMcpToolsPluginFactory
+from pyri.plugins.tools import BackgroundAction, PyriTool, ToolContext, PyriToolsPluginFactory
 
 
 def _names(node, robot, enum_name, value):
@@ -16,7 +16,7 @@ def _names(node, robot, enum_name, value):
     return str(value)
 
 
-def get_robot_state(ctx: McpToolContext, robot: str = "robot") -> dict:
+def get_robot_state(ctx: ToolContext, robot: str = "robot") -> dict:
     """The state of a robot: its joint positions (in radians and degrees), the joint limits, the end pose in the
     robot's own frame (the flange, from the joint positions), its command mode (such as halt, jog or trajectory), its
     operational and controller states, and its state flags (such as ready, enabled, error, estop).
@@ -56,7 +56,7 @@ def get_robot_state(ctx: McpToolContext, robot: str = "robot") -> dict:
     }
 
 
-# The sandbox subtools: each runs in the sandbox as a run of its own, through the robotics sandbox functions, so stop
+# The sandbox tools: each runs in the sandbox as a run of its own, through the robotics sandbox functions, so stop
 # and stop_all stop the robot
 
 Speed = Annotated[float, "Speed in percent of the robot's maximum, 1 to 100"]
@@ -126,7 +126,7 @@ def gripper(
     return {"tool": tool, "open": open}
 
 
-# Jog to point: client subtools, through the robotics jog service, like the WebUI's jog panel. They move to a target
+# Jog to point: client tools, through the robotics jog service, like the WebUI's jog panel. They move to a target
 # only: velocity jogging needs a caller that resends every 0.2 s.
 
 JogSpeed = Annotated[
@@ -139,15 +139,15 @@ def _jog_state(client, robot) -> dict:
     return {"robot": robot, "joint_position_deg": np.rad2deg(np.asarray(state.joint_position, dtype=np.float64))}
 
 
-def _start_jog(ctx: McpToolContext, robot: str, speed: float):
+def _start_jog(ctx: ToolContext, robot: str, speed: float):
     """The robot's client and jog object, in jog mode, after checking the speed"""
     speed = float(speed)
     if not 1 <= speed <= 100:
         raise ValueError(f"speed must be between 1 and 100, not {speed:g}")
     if speed > ctx.max_jog_speed:
         raise ValueError(
-            f"speed {speed:g}% is above this server's limit for jogging, {ctx.max_jog_speed:g}% (pyri-mcp "
-            "--max-jog-speed)"
+            f"speed {speed:g}% is above the client's limit for jogging, {ctx.max_jog_speed:g}% (for example "
+            "pyri-mcp --max-jog-speed)"
         )
     client = ctx.device(robot)
     jog = ctx.device("robotics_jog").get_jog(robot)
@@ -173,7 +173,7 @@ def _joint_vel_limits(client) -> np.ndarray:
     return np.asarray(rox_robot.joint_vel_limit, dtype=np.float64)
 
 
-def _jog_action(client, jog, robot, joint_position_rad, speed) -> McpBackgroundAction:
+def _jog_action(client, jog, robot, joint_position_rad, speed) -> BackgroundAction:
     """Jog to joint_position_rad in the background. The jog service's jog_joints_to_angles blocks until the robot
     arrives, and a Robot Raconteur request times out after 15 s, so the jog is started without waiting and the robot
     state is followed here: it ends when the robot arrives, is stopped (stop()), or stops short of the target
@@ -211,15 +211,15 @@ def _jog_action(client, jog, robot, joint_position_rad, speed) -> McpBackgroundA
         stopping.set()
         jog.stop_joints()
 
-    return McpBackgroundAction(run, stop, lambda: _jog_state(client, robot))
+    return BackgroundAction(run, stop, lambda: _jog_state(client, robot))
 
 
 def jog_to_joints(
-    ctx: McpToolContext,
+    ctx: ToolContext,
     joint_position_deg: Annotated[List[float], "The target joint positions in degrees, one per joint"],
     speed: JogSpeed = 10,
     robot: RobotName = "robot",
-) -> McpBackgroundAction:
+) -> BackgroundAction:
     """Jog a robot to joint positions (in degrees), as the WebUI's jog panel does: the robot goes to jog mode and
     moves there in joint space. Fails if a position is outside the joint limits. Returns the joint positions reached,
     or, if it is still moving after the call's wait, an action id to follow with get_plugin_action. robotics.stop_jog,
@@ -232,13 +232,13 @@ def jog_to_joints(
 
 
 def jog_joint(
-    ctx: McpToolContext,
+    ctx: ToolContext,
     joint: Annotated[int, "The joint, from 1"],
     position_deg: Annotated[float, "The joint's target position in degrees, or the change with relative"],
     relative: Annotated[bool, "position_deg is a change from the current position"] = False,
     speed: JogSpeed = 10,
     robot: RobotName = "robot",
-) -> McpBackgroundAction:
+) -> BackgroundAction:
     """Jog one joint of a robot to a position (in degrees), or by an angle with relative; the other joints stay.
     Otherwise like robotics.jog_to_joints."""
     client, jog = _start_jog(ctx, robot, speed)
@@ -251,7 +251,7 @@ def jog_joint(
     return _jog_action(client, jog, robot, q, speed)
 
 
-def stop_jog(ctx: McpToolContext, robot: RobotName = "robot") -> dict:
+def stop_jog(ctx: ToolContext, robot: RobotName = "robot") -> dict:
     """Stop a robot's jog (from robotics.jog_to_joints, robotics.jog_joint or the WebUI's jog panel). Returns the
     joint positions where it stopped. Doesn't stop procedures: stop_all does that, and jogs too."""
     client = ctx.device(robot)
@@ -262,7 +262,7 @@ def stop_jog(ctx: McpToolContext, robot: RobotName = "robot") -> dict:
     return _jog_state(client, robot)
 
 
-class RoboticsMcpToolsPluginFactory(PyriMcpToolsPluginFactory):
+class RoboticsPyriToolsPluginFactory(PyriToolsPluginFactory):
     def get_plugin_name(self):
         return "pyri-robotics"
 
@@ -271,15 +271,15 @@ class RoboticsMcpToolsPluginFactory(PyriMcpToolsPluginFactory):
 
     def get_tools(self):
         return [
-            McpTool("get_robot_state", get_robot_state, "read", "client"),
-            McpTool("move_joints", move_joints, "run", "sandbox"),
-            McpTool("move_linear", move_linear, "run", "sandbox"),
-            McpTool("gripper", gripper, "run", "sandbox"),
-            McpTool("jog_to_joints", jog_to_joints, "run", "client"),
-            McpTool("jog_joint", jog_joint, "run", "client"),
-            McpTool("stop_jog", stop_jog, "stop", "client"),
+            PyriTool("get_robot_state", get_robot_state, "read", "client"),
+            PyriTool("move_joints", move_joints, "run", "sandbox"),
+            PyriTool("move_linear", move_linear, "run", "sandbox"),
+            PyriTool("gripper", gripper, "run", "sandbox"),
+            PyriTool("jog_to_joints", jog_to_joints, "run", "client"),
+            PyriTool("jog_joint", jog_joint, "run", "client"),
+            PyriTool("stop_jog", stop_jog, "stop", "client"),
         ]
 
 
-def get_mcp_tools_factory():
-    return RoboticsMcpToolsPluginFactory()
+def get_tools_factory():
+    return RoboticsPyriToolsPluginFactory()
